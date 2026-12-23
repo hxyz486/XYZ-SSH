@@ -1,0 +1,24 @@
+#include <winver.h>
+1 ICON "assets/XYZ.ico"
+1 VERSIONINFO
+FILEVERSION 2,0,0,1
+PRODUCTVERSION 2,0,0,1
+FILETYPE 0x1L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080404b0"
+    BEGIN
+      VALUE "FileDescription", "XYZ-SSH Rust\0"
+      VALUE "ProductName", "XYZ-SSH\0"
+      VALUE "OriginalFilename", "XYZ-SSH.exe\0"
+      VALUE "ProductVersion", "2.0.0-alpha.1\0"
+      VALUE "FileVersion", "2.0.0-alpha.1\0"
+      VALUE "LegalCopyright", "Copyright 2026 hxyz486\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0804, 1200
+  END
+END

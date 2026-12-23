@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.png binary
+*.ico binary
+# Keep upstream license text verbatim in the generated dependency inventory.
+THIRD_PARTY.txt linguist-generated=true whitespace=-blank-at-eol

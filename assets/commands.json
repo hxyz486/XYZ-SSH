@@ -1,0 +1,322 @@
+[
+  {
+    "category": "系统信息",
+    "title": "系统发行版",
+    "command": "cat /etc/os-release"
+  },
+  {
+    "category": "系统信息",
+    "title": "系统版本详情",
+    "command": "lsb_release -a"
+  },
+  {
+    "category": "系统信息",
+    "title": "登录提示与版本",
+    "command": "cat /etc/issue"
+  },
+  {
+    "category": "系统信息",
+    "title": "Debian / Ubuntu 版本",
+    "command": "cat /etc/lsb-release"
+  },
+  {
+    "category": "系统信息",
+    "title": "CentOS 版本",
+    "command": "cat /etc/centos-release"
+  },
+  {
+    "category": "系统信息",
+    "title": "Fedora 版本",
+    "command": "cat /etc/fedora-release"
+  },
+  {
+    "category": "系统信息",
+    "title": "系统版本文件",
+    "command": "cat /etc/system-release"
+  },
+  {
+    "category": "系统信息",
+    "title": "内核完整信息",
+    "command": "uname -a"
+  },
+  {
+    "category": "系统信息",
+    "title": "内核版本",
+    "command": "uname -r"
+  },
+  {
+    "category": "系统信息",
+    "title": "处理器架构",
+    "command": "uname -m"
+  },
+  {
+    "category": "系统信息",
+    "title": "当前主机名",
+    "command": "hostname"
+  },
+  {
+    "category": "系统信息",
+    "title": "主机名配置",
+    "command": "cat /etc/hostname"
+  },
+  {
+    "category": "系统信息",
+    "title": "系统运行时间与负载",
+    "command": "uptime"
+  },
+  {
+    "category": "系统信息",
+    "title": "系统重启记录",
+    "command": "last reboot"
+  },
+  {
+    "category": "系统信息",
+    "title": "语言环境",
+    "command": "locale"
+  },
+  {
+    "category": "系统信息",
+    "title": "语言配置",
+    "command": "cat /etc/locale.conf"
+  },
+  {
+    "category": "时间同步",
+    "title": "系统时间",
+    "command": "date"
+  },
+  {
+    "category": "时间同步",
+    "title": "系统时区",
+    "command": "cat /etc/timezone"
+  },
+  {
+    "category": "时间同步",
+    "title": "时间与时区",
+    "command": "timedatectl"
+  },
+  {
+    "category": "时间同步",
+    "title": "时间同步状态",
+    "command": "timedatectl status"
+  },
+  {
+    "category": "时间同步",
+    "title": "时间同步详情",
+    "command": "timedatectl timesync-status"
+  },
+  {
+    "category": "时间同步",
+    "title": "Chrony 跟踪状态",
+    "command": "chronyc tracking"
+  },
+  {
+    "category": "时间同步",
+    "title": "Chrony 时间源",
+    "command": "chronyc sources -v"
+  },
+  {
+    "category": "时间同步",
+    "title": "NTP 对等体",
+    "command": "ntpq -p"
+  },
+  {
+    "category": "PVE 集群",
+    "title": "集群主机的时间服务器地址",
+    "command": "cat /etc/chrony/chrony.conf"
+  },
+  {
+    "category": "PVE 集群",
+    "title": "集群根证书指纹 SHA-256",
+    "command": "openssl x509 -in /etc/pve/pve-root-ca.pem -noout -fingerprint -sha256"
+  },
+  {
+    "category": "PVE 集群",
+    "title": "Proxmox VE 版本",
+    "command": "pveversion"
+  },
+  {
+    "category": "PVE 集群",
+    "title": "集群状态",
+    "command": "pvecm status"
+  },
+  {
+    "category": "PVE 集群",
+    "title": "节点清单",
+    "command": "pvecm nodes"
+  },
+  {
+    "category": "PVE 集群",
+    "title": "查看虚拟机",
+    "command": "qm list"
+  },
+  {
+    "category": "PVE 集群",
+    "title": "查看 LXC 容器",
+    "command": "pct list"
+  },
+  {
+    "category": "PVE 集群",
+    "title": "存储使用情况",
+    "command": "pvesm status"
+  },
+  {
+    "category": "文件系统与磁盘",
+    "title": "磁盘容量和文件系统类型",
+    "command": "df -Th"
+  },
+  {
+    "category": "文件系统与磁盘",
+    "title": "块设备与文件系统",
+    "command": "lsblk -f"
+  },
+  {
+    "category": "文件系统与磁盘",
+    "title": "磁盘空间",
+    "command": "df -h"
+  },
+  {
+    "category": "文件系统与磁盘",
+    "title": "inode 使用情况",
+    "command": "df -i"
+  },
+  {
+    "category": "文件系统与磁盘",
+    "title": "当前目录大小",
+    "command": "du -sh ."
+  },
+  {
+    "category": "文件系统与磁盘",
+    "title": "RAID 阵列状态",
+    "command": "cat /proc/mdstat"
+  },
+  {
+    "category": "文件系统与磁盘",
+    "title": "RAID 阵列详情",
+    "command": "mdadm --detail /dev/md0"
+  },
+  {
+    "category": "ZFS 存储池",
+    "title": "存储池列表",
+    "command": "zpool list"
+  },
+  {
+    "category": "ZFS 存储池",
+    "title": "存储池空间（字节）",
+    "command": "zpool list -p"
+  },
+  {
+    "category": "ZFS 存储池",
+    "title": "存储池状态",
+    "command": "zpool status"
+  },
+  {
+    "category": "ZFS 存储池",
+    "title": "ZFS 文件系统",
+    "command": "zfs list"
+  },
+  {
+    "category": "Docker 容器",
+    "title": "客户端与服务端版本",
+    "command": "docker version"
+  },
+  {
+    "category": "Docker 容器",
+    "title": "容器引擎信息",
+    "command": "docker info"
+  },
+  {
+    "category": "Docker 容器",
+    "title": "本机镜像",
+    "command": "docker images"
+  },
+  {
+    "category": "Docker 容器",
+    "title": "运行中的容器",
+    "command": "docker ps"
+  },
+  {
+    "category": "Docker 容器",
+    "title": "所有容器（含停止）",
+    "command": "docker ps -a"
+  },
+  {
+    "category": "Docker 容器",
+    "title": "容器网络",
+    "command": "docker network ls"
+  },
+  {
+    "category": "进程与服务",
+    "title": "系统服务列表",
+    "command": "systemctl list-units --type=service"
+  },
+  {
+    "category": "进程与服务",
+    "title": "SSH 服务状态",
+    "command": "systemctl status sshd"
+  },
+  {
+    "category": "进程与服务",
+    "title": "rsyslog 日志服务",
+    "command": "systemctl status rsyslog --no-pager"
+  },
+  {
+    "category": "进程与服务",
+    "title": "审计服务",
+    "command": "systemctl status auditd --no-pager"
+  },
+  {
+    "category": "进程与服务",
+    "title": "防火墙服务",
+    "command": "systemctl status firewalld ufw --no-pager"
+  },
+  {
+    "category": "进程与服务",
+    "title": "FTP 服务",
+    "command": "systemctl status pure-ftpd"
+  },
+  {
+    "category": "进程与服务",
+    "title": "MySQL 服务",
+    "command": "systemctl status mysqld"
+  },
+  {
+    "category": "网站与 PHP",
+    "title": "Nginx 服务状态",
+    "command": "systemctl status nginx --no-pager"
+  },
+  {
+    "category": "网站与 PHP",
+    "title": "宝塔面板服务状态",
+    "command": "systemctl status bt --no-pager"
+  },
+  {
+    "category": "网站与 PHP",
+    "title": "默认 PHP 版本",
+    "command": "php -v"
+  },
+  {
+    "category": "网站与 PHP",
+    "title": "PHP 扩展模块",
+    "command": "php -m"
+  },
+  {
+    "category": "网站与 PHP",
+    "title": "PHP 配置文件位置",
+    "command": "php --ini"
+  },
+  {
+    "category": "网站与 PHP",
+    "title": "PHP 服务列表",
+    "command": "systemctl list-units --type=service | grep -i php"
+  },
+  {
+    "category": "网站与 PHP",
+    "title": "PHP-FPM 7.4",
+    "command": "systemctl status php-fpm-74"
+  },
+  {
+    "category": "网站与 PHP",
+    "title": "PHP-FPM 8.1",
+    "command": "systemctl status php-fpm-81"
+  }
+]

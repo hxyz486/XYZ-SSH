@@ -1,0 +1,54 @@
+[package]
+name = "xyz-ssh"
+version = "2.0.0-alpha.1"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "XYZ-SSH Windows desktop client"
+
+[[bin]]
+name = "XYZ-SSH"
+path = "src/main.rs"
+
+[features]
+ui-smoke = ["gpui_platform/test-support"]
+
+[dependencies]
+anyhow = "1"
+async-channel = "2"
+chrono = "0.4"
+encoding_rs = "0.8"
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+gpui-component = "=1.1.0"
+gpui-kit-assets = "=1.1.0"
+rfd = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+smallvec = "=1.15.2"
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+vt100 = "0.16.2"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Security_Cryptography",
+    "Win32_System_Memory",
+    "Win32_Storage_FileSystem",
+] }
+xyz-analysis = { path = "crates/analysis" }
+xyz-database = { path = "crates/database" }
+xyz-database-online = { path = "crates/database/online" }
+xyz-transport = { path = "crates/transport" }
+zeroize = "1"
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true
+opt-level = "s"
+codegen-units = 8

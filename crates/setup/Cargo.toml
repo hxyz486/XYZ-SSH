@@ -1,0 +1,36 @@
+[package]
+name = "xyz-setup"
+version = "2.0.0-alpha.1"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[[bin]]
+name = "XYZ-SSH-Setup"
+path = "src/setup.rs"
+
+[[bin]]
+name = "XYZ-SSH-Uninstall"
+path = "src/uninstall.rs"
+
+[dependencies]
+anyhow = "1"
+sha2 = "0.11"
+tempfile = "3"
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+winreg = { version = "0.56", features = ["transactions"] }
+
+[build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+strip = true
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

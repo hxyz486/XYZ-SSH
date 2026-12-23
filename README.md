@@ -1,60 +1,81 @@
 # XYZ-SSH
 
-**Windows x64 上的 SSH 客户端与服务器取证分析工具**
+**Rust 原生预览版 2.0.0-alpha.1 · Windows x64 · AGPL-3.0-only**
 
-[下载 1.0.0 安装包](https://github.com/hxyz486/XYZ-SSH/releases/download/v1.0.0/XYZ-SSH-Setup-1.0.0-x64.exe) · [版本与校验文件](https://github.com/hxyz486/XYZ-SSH/releases/tag/v1.0.0) · [使用说明](XYZ-SSH%20使用说明.md) · [构建指南](docs/BUILD.md) · [AGPL-3.0-only](LICENSE)
+XYZ-SSH 把 SSH 终端、远程文件、服务器分析和数据库快照放在同一个桌面窗口。连接成功且 SFTP 就绪后，客户端按连接设置自动分析文件，保留每条结果的来源路径，并把报告存到本机。可以同时打开多台主机，也可以离线核对历史归档。
 
-![XYZ-SSH 海报。查登录账号、核对来源 IP、还原时间线](docs/images/poster.png)
+[使用说明](XYZ-SSH%20使用说明.md) · [项目许可证](LICENSE) · [第三方声明](THIRD_PARTY.txt)
 
-连接已获授权的 Linux 服务器后，XYZ-SSH 通过 SFTP 读取部署文件和日志。你可以从一条分析结果回到对应文件，查阅数据库记录，再把选中的行连同出处写进报告。
+![使用合成连接的启动页](docs/home.png)
 
-## 三步上手
+## 用法
 
-1. 从 [Releases](https://github.com/hxyz486/XYZ-SSH/releases/latest) 下载 `XYZ-SSH-Setup-1.0.0-x64.exe`。选择当前用户能写入的独立目录。程序需要 Windows 10/11 x64 和 Edge WebView2，缺少 WebView2 时安装向导会提示安装。
-2. 选择已有连接或新建 SSH 连接，首次登录时核对主机公钥指纹。新连接默认开启深入只读分析。使用磁盘镜像练习时，先在隔离环境中准备可连接的工作副本。
-3. 从左侧「基础信息」开始，展开条目核对文件路径与判断依据。需要引用的表格记录请勾选后加入报告，并在关闭标签前导出。
+1. 安装版运行 Setup，便携版解压后运行 `XYZ-SSH.exe`。首次启动新建 SSH 连接，或在「分析历史」中打开兼容的旧版归档。
+2. 在「分析项目」搜索系统、应用栈、站点配置、容器、PVE 和登录记录等信息。单击记录展开来源路径。切换到「远程文件」或「终端」不会清空分析结果。
+3. PVE 宿主机主要提供平台配置、虚拟机清单和任务时间线。若应用部署在来宾内，请分别连接获授权的来宾，或加载对应归档。在「多机对照」中并排查看和导出合并报告。
+4. 数据库页支持本地或远程快照、分页、普通与正则搜索、隐藏空表、CSV 和 JSON 导出。勾选业务记录可将数据源、表名、行号和快照时间附入报告。
 
-## 示例 · 追踪一笔退款订单
+![使用合成业务记录的表格页](docs/table.png)
 
-以下截图来自[模拟商城](tests/article_demo.py)，可在本机离线生成。数据库里有 120 条订单、120 条出库记录、2 个业务账号和一张空表。
+## 运行和数据边界
 
-![SSH 连接后的站点、业务表和系统信息](docs/images/overview.png)
+- 交互界面基于 GPUI。客户端业务、终端集成、分析、数据库读取以及安装与卸载程序均以 Rust 编写。无需另装 WebView、.NET 或 Python 运行时。第三方组件与系统接口包含原生依赖。
+- 原生版使用独立的 `%LOCALAPPDATA%\XYZ-SSH-Rust` 目录存放设置、连接和主机指纹。在同一 Windows 用户下，安装版和便携版共用这份配置。不会自动迁移旧版密码。可选密码保存使用 DPAPI 并绑定服务器指纹。
+- 自动分析通过 SFTP 读取，不自动执行远端指令。终端和文件管理包含写入操作，请只在授权副本上使用。分析归档、表格和摘录可能包含业务数据，应妥善保管。
+- 归档位于可执行文件同级的 `分析数据`。打开时核对 `analysis.json`、`report.md`、`collection.json` 与 `index.json` 的 SHA-256 记录。校验可发现文件与索引不一致，不能替代来源鉴定或数字签名。
+- 仅读取受支持的数据格式。SQLite、SQL、CSV、TSV、JSON 及部分 MySQL、PostgreSQL 物理文件可作快照分析。在线数据库限定为明确指定的 MySQL 或 PostgreSQL 业务表。预览和导出不包含登录凭据等受限字段。
+- 深入分析对具备配套表结构的 InnoDB 业务记录进行审核和提现汇总。自动核对最多检查 128 份表结构并尝试 8 张表，设有 96 MiB 数据和 100 秒时间预算。请核对字段注释、页面含义、金额单位和分析范围。物理快照不重放事务日志。
+- 预览版不直接挂载磁盘镜像或启动虚拟机，HTML 仅支持过滤后的本机静态预览。旧版专项业务规则尚未全部迁移。
 
-进入「数据库」，将范围切到「当前库」，搜索 `DD-202612-00103`。订单表和出库表各有一条结果。点中结果即可跳到对应页。
+### 通过命令行打开归档
 
-![跨表搜索订单号](docs/images/search.png)
+```powershell
+.\XYZ-SSH.exe --archives "D:\案件副本\分析数据"
+```
 
-出库记录的主键是 903，更新时间为 14:05。订单记录的主键是 603，退款状态的更新时间为 15:40。两者相差 95 分钟。要确认快递是否揽收，还需核对物流记录。
+参数也可以指向包含 `index.json` 的单次归档目录。批量模式最多加载 8 个来源的最新记录。
 
-<details>
-<summary>查看命中行与导出报告</summary>
+## 工程与构建
 
-![出库表第 3 页的命中行](docs/images/row.png)
+在 Windows x64 上用 Rust MSVC 工具链、Visual Studio C++ 构建工具和 Windows SDK 构建。本次使用 Rust 1.100.1、GPUI 0.3.0、gpui-component 1.1.0。每个独立 crate 保留各自的锁文件。默认输出路径依赖 Cargo 的默认 target 目录。
 
-![保留两条记录、来源和分析说明](docs/images/report.png)
-
-</details>
-
-## 可以查看什么
-
-| 分析项目 | 内容 |
+| 目录 | 职责 |
 | --- | --- |
-| 基础信息 | 系统版本、内核、时区、服务端口及对应的配置或日志 |
-| 网站与应用 | 站点目录、入口文件、框架版本、算法标记、业务账号角色与可复核的登录事件 |
-| 数据库 | 在线 MySQL、PostgreSQL，以及可识别的 SQLite、SQL 备份和部分物理表。支持分页、普通与正则搜索、隐藏空表和 CSV/JSON 导出 |
-| 容器与多机 | Docker 端口映射、挂载及启动记录，PVE 节点与来宾配置，多台 SSH 主机横向对照 |
-| 远程文件 | 独立 SFTP 页面，按文件名或内容搜索，预览、编辑、上传、下载及哈希计算 |
-| 分析报告 | 自动保存分析快照，手动选择数据库行并导出 Markdown 或 JSON |
+| `src` | GPUI、会话状态、界面、文件和表格交互、业务核对与配置 |
+| `crates/transport` | SSH、SFTP、主机指纹及 Windows 伪终端 |
+| `crates/analysis` | 只读文件分析、PVE、搜索、归档和静态预览 |
+| `crates/database` | 本地业务快照、物理表、检索、统计和导出 |
+| `crates/database/online` | 在线数据库的只读业务表快照 |
+| `crates/setup` | 当前用户安装与卸载 |
+| `crates/notices` | 校验与生成 Windows 第三方许可清单 |
 
-## 使用边界
+在工程根目录执行。安装器内嵌客户端和卸载器，须按顺序构建。
 
-- 请仅连接有权访问的服务器。SSH 登录可能留下日志。上传、保存编辑、执行终端命令或启动服务会改变目标环境，请保护好原始检材。
-- 站点配置只能说明部署线索，无法证明服务可达。算法标记也无法证明某个字段的实际处理方式。软件不会代为登录网站或还原网站密码。
-- 物理表预览受文件布局和权限限制，不重放事务日志。遇到空结果，先检查分析范围、读取提示和数据库状态。
-- 分析快照保存在安装目录旁的 `分析数据` 文件夹中。报告可能包含业务原文。提交 [Issue](https://github.com/hxyz486/XYZ-SSH/issues) 时，请使用模拟数据，不要附上真实检材、连接配置、密钥或原始报告。
+```powershell
+cargo build --release --locked
+cargo build --manifest-path crates/setup/Cargo.toml --release --locked --bin XYZ-SSH-Uninstall
+cargo run --manifest-path crates/notices/Cargo.toml --locked -- --check
+cargo build --manifest-path crates/setup/Cargo.toml --release --locked --bin XYZ-SSH-Setup
+```
 
-## 许可证
+主程序位于 `target\release\XYZ-SSH.exe`，安装器位于 `crates\setup\target\release\XYZ-SSH-Setup.exe`。若修改依赖，先用相同工具链构建两个项目，再去掉 `--check` 重新生成并核对 `THIRD_PARTY.txt`，最后重建安装器。
 
-Copyright © 2026 hxyz486
+### 测试
 
-XYZ-SSH 源码采用 **GNU Affero General Public License 第 3 版（仅此版本）**，SPDX 标识为 `AGPL-3.0-only`。详见 [LICENSE](LICENSE)。第三方组件沿用各自的许可证。
+```powershell
+cargo fmt --check
+cargo clippy --release --locked --all-targets -- -D warnings
+cargo test --release --locked
+foreach ($module in 'analysis','transport','database','database/online','setup','notices') {
+    cargo test --manifest-path "crates/$module/Cargo.toml" --locked
+    if ($LASTEXITCODE) { throw "测试未通过 $module" }
+}
+```
+
+可选的 `ui-smoke` 特性用于隔离界面回归，程序会自动截图并退出。请用单独的构建目录运行此项测试。
+
+```powershell
+cargo run --locked --release --target-dir build/gui-test --features ui-smoke
+```
+
+正式交付仅使用未启用 `ui-smoke` 的普通 release 构建。测试截图中的主机和表格数据均为合成示例。

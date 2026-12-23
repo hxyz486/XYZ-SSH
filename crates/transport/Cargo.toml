@@ -1,0 +1,20 @@
+[package]
+name = "xyz-transport"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+anyhow = "1"
+russh = { version = "=0.66.2", default-features = false, features=["ring","cipher-aes-ctr","cipher-aes-gcm","kex-ecdh","kex-dh","key-rsa","key-ecdsa","key-encryption","hash-sha1"] }
+russh-sftp = "=4.0.0"
+portable-pty = "0.9"
+tokio = { version = "1", features = ["rt-multi-thread","time","io-util","net","sync","macros","fs"] }
+md5 = "0.8"
+sha1 = "0.11"
+sha2 = "0.11"
+zeroize = "1"
+tempfile = "3"
+
+rand = "0.10"
