@@ -221,6 +221,127 @@ fn audit_activity() {
     assert!(!got.iter().any(|f| f.value.contains("unknown")));
 }
 #[test]
+fn release_source_precedence_and_deduplication() {
+    let mut tree = Tree::default();
+    tree.file(
+        "/etc/centos-release",
+        "CentOS Linux release 7.9.2009 (Core)",
+    );
+    tree.file(
+        "/etc/redhat-release",
+        "CentOS Linux release 7.9.2009 (Core)",
+    );
+    tree.file("/etc/lsb-release", "DISTRIB_DESCRIPTION='Old label'");
+    tree.file("/usr/lib/os-release", "PRETTY_NAME='Vendor label'");
+    tree.file(
+        "/etc/os-release",
+        "PRETTY_NAME=\"\"\nNAME = 'Local Linux'\nVERSION_ID=7",
+    );
+    for deep in [true, false] {
+        let got = tree.run("/", deep);
+        let mut primary = got.iter().filter(|r| r.label == "操作系统");
+        let row = primary.next().unwrap();
+        assert_eq!(row.path, "/etc/os-release");
+        assert_eq!(row.value, "Local Linux 7");
+        assert!(primary.next().is_none());
+        assert_eq!(
+            got.iter().filter(|r| r.value.contains("7.9.2009")).count(),
+            1
+        );
+        check(&got, "发行版补充版本", "7.9.2009");
+    }
+    tree.files.remove("/etc/os-release");
+    check(&tree.run("/", false), "操作系统", "Vendor label");
+}
+
+#[test]
+fn valid_ssh_dates_addresses_and_consistent_json() {
+    let mut tree = Tree::default();
+    tree.file("/var/log/secure",concat!(
+        "Feb  9 02:03:04 demo sshd[2]: Accepted publickey for sample+test from 192.0.2.1 port 8000\n",
+        "Feb 29 02:03:04 demo sshd-session[2]: Failed password for invalid user demo from 2001:db8::\n",
+        "Feb 30 02:03:04 demo sshd[2]: Accepted publickey for sample from 192.0.2.1\n",
+        "2026-13-01T12:00:00Z host sshd: Accepted publickey for demo from 192.0.2.1\n",
+        "Dec 12 10:00:00 host sshd: Accepted publickey for invalid user demo from 192.0.2.1\n",
+        "Dec 12 10:00:00 host sshd: Failed password for demo from 192.0.2.1/24\n",
+    ));
+    tree.file("/srv/login.jsonl",r#"{"action":"login","result":"success","status":"failed","username":"conflict","time":"2026-06-01T12:00:00Z"}
+{"action":"login","result":"success","userName":"example","loginTime":"2026-06-01T12:02:00Z","clientIp":"192.0.2.33"}"#);
+    let got = tree.run("/", false);
+    check(&got, "认证日志汇总", "成功 1 条 · 失败 1 条");
+    check(&got, "登录成功", "example · 192.0.2.33");
+    assert_eq!(got.iter().filter(|r| r.category == "登录记录").count(), 3);
+    assert!(got.iter().all(|r| !r.value.contains("conflict")));
+}
+
+#[test]
+fn concatenated_gzip_preserves_valid_local_times_without_assuming_a_zone() {
+    use std::io::Write;
+    let mut bytes = Vec::new();
+    for time in [
+        "2026-06-01T12:00:09",
+        "2026-06-01T12:00:11.34",
+        "2026-06-01T12:00:19",
+        "2026-06-01T12:60:00",
+    ] {
+        let mut gzip = flate2::write::GzEncoder::new(&mut bytes, flate2::Compression::fast());
+        writeln!(
+            gzip,
+            "{time} demo sshd: Failed publickey for sample from 192.0.2.1"
+        )
+        .unwrap();
+        gzip.finish().unwrap();
+    }
+    let mut tree = Tree::default();
+    tree.file("/var/log/auth.log.1.gz", bytes);
+    let got = tree.run("/", true);
+    check(&got, "认证日志汇总", "成功 0 条 · 失败 3 条");
+    check(&got, "登录失败", "12:00:11.34");
+    assert!(got.iter().all(|r| r.label != "五分钟内重复失败"));
+}
+
+#[test]
+fn sparse_and_rotated_logs_preserve_lines_without_merging_events() {
+    use std::io::Write;
+    let mut tree = Tree::default();
+    let event = "Oct  8 02:03:04 host sshd[2]: Accepted publickey for sample from 192.0.2.1\n";
+    let broken = event.replace("Accepted", "Acc\0epted");
+    tree.file(
+        "/var/log/secure",
+        format!("{event}{}{event}{broken}", "\0".repeat(120)),
+    );
+    tree.file("/var/log/secure-20251017", event);
+    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gzip.write_all(event.repeat(3).as_bytes()).unwrap();
+    tree.file("/var/log/secure.1.gz", gzip.finish().unwrap());
+    let got = tree.run("/", true);
+    check(&got, "认证日志汇总", "3 份日志 · 成功 6 条 · 失败 0 条");
+    check(&got, "认证日志汇总", "跨文件相同行 3 条");
+    check(&got, "认证日志汇总", "成功账号去重 1 项");
+    check(&got, "日志空字节", "2 行");
+    assert_eq!(got.iter().filter(|r| r.label == "登录成功").count(), 6);
+    assert!(
+        got.iter()
+            .any(|r| r.path == "/var/log/secure" && r.value.contains("第 2 行"))
+    );
+}
+
+#[test]
+fn wtmp_same_second_sessions_keep_record_numbers() {
+    let mut tree = Tree::default();
+    let mut b = [0u8; 384];
+    b[0] = 7;
+    b[44..48].copy_from_slice(b"demo");
+    b[340..344].copy_from_slice(&1704067200u32.to_le_bytes());
+    tree.file("/var/log/wtmp", b.repeat(2));
+    let got = tree.run("/", true);
+    check(&got, "wtmp 历史统计", "登录 2 条");
+    check(&got, "wtmp 登录记录", "第 2 条");
+    assert_eq!(got.iter().filter(|r| r.label == "wtmp 登录记录").count(), 2);
+    assert!(got.iter().all(|r| r.label != "认证日志汇总"));
+}
+
+#[test]
 fn cancellation_does_not_issue_reads() {
     let tree = Tree::default();
     assert!(analyze(&tree, "/", true, &AtomicBool::new(true)).is_empty());

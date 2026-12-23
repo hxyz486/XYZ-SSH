@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod console;
 mod files;
+mod image_import;
 mod monitor;
 mod review;
 mod session;
@@ -67,6 +68,7 @@ struct Workspace {
     queue: VecDeque<Profile>,
     confirm_delete: bool,
     archive_list: Vec<(String, PathBuf)>,
+    image_job: Option<image_import::Job>,
     snip: Option<usize>,
     notice: String,
     sender: async_channel::Sender<Reply>,
@@ -220,6 +222,7 @@ impl Workspace {
             queue: VecDeque::new(),
             confirm_delete: false,
             archive_list: vec![],
+            image_job: None,
             snip: None,
             notice,
             sender,
@@ -402,10 +405,13 @@ fn main() {
                     #[cfg(not(feature = "ui-smoke"))]
                     {
                         let mut args = std::env::args_os().skip(1);
-                        if args.next().as_deref() == Some(std::ffi::OsStr::new("--archives"))
+                        let mode=args.next();
+                        if mode.as_deref() == Some(std::ffi::OsStr::new("--archives"))
                             && let Some(root) = args.next()
                         {
                             app.update(cx, |a, _| a.load_archive(PathBuf::from(root)));
+                        } else if mode.as_deref() == Some(std::ffi::OsStr::new("--e01")) {
+                            app.update(cx, |a, _| a.import_images(args.map(PathBuf::from).collect()));
                         }
                         let view = app.downgrade();
                         w.on_window_should_close(cx, move |_, cx| {

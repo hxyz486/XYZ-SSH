@@ -1,7 +1,81 @@
 use super::*;
 use chrono::DateTime;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::net::IpAddr;
+
+// Keep the maximum multiplicity per line across files. Repeated identical
+// records in one file still count separately. Never merge original findings.
+#[derive(Default)]
+struct Repetitions {
+    file: usize,
+    current: usize,
+    maximum: usize,
+}
+#[derive(Default)]
+pub(super) struct Totals {
+    files: usize,
+    raw: [usize; 2],
+    distinct: [usize; 2],
+    overflow: bool,
+    seen: HashMap<[u8; 32], Repetitions>,
+    accounts: HashSet<String>,
+}
+impl Totals {
+    fn record(&mut self, line: &str, e: &Event) {
+        let key = usize::from(e.success);
+        self.raw[key] += 1;
+        if self.overflow {
+            return;
+        }
+        if self.seen.len() >= 65_536 {
+            self.overflow = true;
+            return;
+        }
+        if e.success && !self.accounts.contains(&e.account) {
+            self.accounts.insert(e.account.clone());
+        }
+        let item = self
+            .seen
+            .entry(Sha256::digest(line.as_bytes()).into())
+            .or_default();
+        if item.file != self.files {
+            item.file = self.files;
+            item.current = 0;
+        }
+        item.current += 1;
+        if item.current > item.maximum {
+            item.maximum = item.current;
+            self.distinct[key] += 1;
+        }
+    }
+    pub(super) fn finish(self, r: &mut Report) {
+        let total = self.raw[0] + self.raw[1];
+        if total == 0 {
+            return;
+        }
+        let mut value = format!(
+            "{} 份日志 · 成功 {} 条 · 失败 {} 条",
+            self.files, self.raw[1], self.raw[0]
+        );
+        if self.overflow {
+            value.push_str(" · 超过跨文件核对上限，未计算重叠和账号去重数");
+        } else {
+            let overlap = total - self.distinct[0] - self.distinct[1];
+            value.push_str(&format!(
+                " · 成功账号去重 {} 项 · 跨文件相同行 {overlap} 条 · 同文件重复保留",
+                self.accounts.len()
+            ));
+            if overlap > 0 {
+                value.push_str(&format!(
+                    " · 扣除重叠后成功 {} 条、失败 {} 条，仍需核实无年份日志",
+                    self.distinct[1], self.distinct[0]
+                ));
+            }
+        }
+        r.trace("认证日志汇总", value, "/var/log");
+    }
+}
 pub fn is_audit(p: &str) -> bool {
     re!(r"^/var/log/(?:auth\.log|secure)(?:[.-][0-9]{1,8})?(?:\.gz)?$").is_match(p)
         || matches!(
@@ -25,14 +99,33 @@ fn unix(t: &str) -> Option<i64> {
     DateTime::parse_from_rfc3339(t).ok().map(|v| v.timestamp())
 }
 fn ssh(line: &str) -> Option<Event> {
-    let c=re!(r"^(?:<\d{1,3}>)?(\d{4}-\d\d-\d\dT[0-9:Z.+-]{8,30}|[A-Z][a-z]{2}\s+\d{1,2} \d\d:\d\d:\d\d)\s+(?:[\w.-]+ )?sshd(?:-session)?(?:\[\d+\])?: (Accepted|Failed) [\w/-]+ for (?:invalid user )?([\w@.-]{1,96}) from ([a-fA-F0-9.:]{2,45})\b").captures(line)?;
-    let addr = c[4].parse::<IpAddr>().ok()?.to_string();
+    let c = re!(r"^(?:<\d{1,3}>)?(\d{4}-\d\d-\d\dT[0-9:Z.+-]{8,30}|[A-Z][a-z]{2}\s+\d{1,2} \d\d:\d\d:\d\d)\s+(?:[\w.-]+\s+)?sshd(?:-session)?(?:\[\d+\])?:\s+(Accepted|Failed) [\w/-]+ for (invalid user )?([\w@.+-]{1,96}) from (\S{2,45})(?:\s|$)").captures(line)?;
+    let addr = c[5].parse::<IpAddr>().ok()?.to_string();
+    let success = &c[2] == "Accepted";
+    if success && c.get(3).is_some() {
+        return None;
+    }
+    let time = &c[1];
+    let unix = if time.as_bytes()[0].is_ascii_digit() {
+        if let Some(timestamp) = unix(time) {
+            Some(timestamp)
+        } else {
+            // Some syslog writers use local ISO timestamps without a zone.
+            // Preserve those records but do not compare them as UTC times.
+            chrono::NaiveDateTime::parse_from_str(time, "%Y-%m-%dT%H:%M:%S%.f").ok()?;
+            None
+        }
+    } else {
+        // Validate month/day, including Feb 29, without inferring a year or offset.
+        chrono::NaiveDateTime::parse_from_str(&format!("2000 {time}"), "%Y %b %e %H:%M:%S").ok()?;
+        None
+    };
     Some(Event {
-        time: c[1].into(),
-        account: c[3].into(),
+        time: time.into(),
+        account: c[4].into(),
         addr,
-        success: &c[2] == "Accepted",
-        unix: unix(&c[1]),
+        success,
+        unix,
     })
 }
 fn json(line: &str) -> Option<Event> {
@@ -65,8 +158,11 @@ fn json(line: &str) -> Option<Event> {
         "login" | "user_login" | "signin" | "sign_in" | "登录" => {}
         _ => return None,
     }
-    if let Some(outcome) = select(&["result", "outcome", "status"]) {
-        match outcome.to_ascii_lowercase().as_str() {
+    for field in ["result", "outcome", "status"] {
+        let Some(outcome) = select(&[field]) else {
+            continue;
+        };
+        match outcome.trim().to_ascii_lowercase().as_str() {
             "success" | "succeeded" | "成功" => results.push(true),
             "failure" | "failed" | "fail" | "失败" => results.push(false),
             _ => {}
@@ -81,6 +177,7 @@ fn json(line: &str) -> Option<Event> {
     }
     let account = select(&[
         "username",
+        "userName",
         "user_name",
         "account_name",
         "actor_name",
@@ -96,16 +193,25 @@ fn json(line: &str) -> Option<Event> {
         "timestamp",
         "event_time",
         "login_time",
+        "loginTime",
         "time",
         "at",
         "occurred_at",
         "created_at",
     ])?;
     let ts = unix(&time)?;
-    let addr = select(&["remote_ip", "source_ip", "ip", "client_ip"])
-        .and_then(|s| s.parse::<IpAddr>().ok())
-        .map(|a| a.to_string())
-        .unwrap_or_default();
+    let addr = select(&[
+        "remote_ip",
+        "source_ip",
+        "ip",
+        "client_ip",
+        "remoteIp",
+        "sourceIp",
+        "clientIp",
+    ])
+    .and_then(|s| s.parse::<IpAddr>().ok())
+    .map(|a| a.to_string())
+    .unwrap_or_default();
     Some(Event {
         time,
         account,
@@ -119,7 +225,22 @@ pub fn inspect(p: &str, s: &str, r: &mut Report) {
     // timestamp offsets, never assign a guessed year to a syslog entry.
     let mut events = Vec::new();
     let mut count = [0usize; 2];
+    let system = p.starts_with("/var/log/secure") || p.starts_with("/var/log/auth.log");
+    let mut counted = false;
+    let mut gaps = 0;
     for (idx, line) in s.lines().enumerate() {
+        // Never splice partial tokens across a gap. Accept a complete record
+        // following leading padding, keeping its original physical line number.
+        let line = if line.contains('\0') {
+            gaps += 1;
+            let text = line.trim_matches('\0');
+            if text.contains('\0') {
+                continue;
+            }
+            text
+        } else {
+            line
+        };
         if line.len() > 16384 {
             continue;
         }
@@ -141,11 +262,26 @@ pub fn inspect(p: &str, s: &str, r: &mut Report) {
         }
         let hit = if l.starts_with('{') { json(l) } else { ssh(l) };
         if let Some(hit) = hit {
+            if system {
+                if !counted {
+                    r.logins.files += 1;
+                    counted = true;
+                }
+                r.logins.record(l, &hit);
+            }
             count[usize::from(hit.success)] += 1;
             if events.len() < 8192 {
                 events.push((idx + 1, hit));
             }
         }
+    }
+    if gaps > 0 {
+        r.add(
+            "基础信息",
+            "日志空字节",
+            format!("{gaps} 行含空字节 · 仅解析完整记录，未拼接中断内容"),
+            p,
+        );
     }
     if events.is_empty() {
         return;
@@ -154,6 +290,22 @@ pub fn inspect(p: &str, s: &str, r: &mut Report) {
         "基础信息",
         "可辨认登录事件",
         format!("成功 {} 次 · 失败 {} 次 · 已读取范围", count[1], count[0]),
+        p,
+    );
+    let distinct = events
+        .iter()
+        .filter(|(_, e)| e.success)
+        .map(|(_, e)| e.account.as_str())
+        .collect::<HashSet<_>>()
+        .len();
+    let total = count[0] + count[1];
+    r.add(
+        "基础信息",
+        "登录账号统计",
+        format!(
+            "成功事件中的账号标识去重 {distinct} 项 · 已核对 {}/{total} 条事件 · 仅限本文件",
+            events.len()
+        ),
         p,
     );
     events.sort_by_key(|(line, e)| (e.unix, *line));
@@ -197,7 +349,15 @@ pub fn inspect(p: &str, s: &str, r: &mut Report) {
             prior.clear();
         }
     }
-    for (line, e) in events.iter().rev().take(100) {
+    if events.len() > 300 {
+        r.add(
+            "基础信息",
+            "登录明细范围",
+            "单个文件最多展示 300 条明细，统计包含已解析范围内的其余事件。",
+            p,
+        );
+    }
+    for (line, e) in events.iter().rev().take(300) {
         let h = if e.addr.is_empty() {
             "未记录来源 IP"
         } else {

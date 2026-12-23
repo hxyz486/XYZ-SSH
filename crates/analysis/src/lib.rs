@@ -72,7 +72,8 @@ mod pve;
 pub use pve::enrich;
 
 const MIB: usize = 1024 * 1024;
-const LIMIT: usize = 2_400;
+// Preserve space for other categories when login detail is more extensive.
+const LIMIT: usize = 4_200;
 fn normal(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 255
@@ -132,13 +133,14 @@ struct Report {
     dropped: usize,
     apps: Vec<String>,
     db: Vec<String>,
-    first: HashSet<&'static str>,
+    releases: Vec<(String, String)>,
+    logins: audit::Totals,
     pve: pve::State,
 }
 impl Report {
     fn add(&mut self, category: &'static str, label: &str, value: impl AsRef<str>, p: &str) {
         let cap = match category {
-            "登录记录" => 180,
+            "登录记录" => 1_800,
             "算法" => 240,
             "数据库" => 480,
             _ => 400,
@@ -163,11 +165,6 @@ impl Report {
             *count += 1;
         }
     }
-    fn once(&mut self, label: &'static str, value: &str, p: &str) {
-        if !value.is_empty() && self.first.insert(label) {
-            self.add("基础信息", label, value, p);
-        }
-    }
     fn trace(&mut self, label: &str, value: impl Into<String>, path: &str) {
         self.out.push(Finding {
             category: "基础信息".into(),
@@ -177,6 +174,8 @@ impl Report {
         });
     }
     fn finish(&mut self) {
+        host::release_summary(self);
+        std::mem::take(&mut self.logins).finish(self);
         auth::policy_summary(self);
         for db in std::mem::take(&mut self.db) {
             let Some(app) = self
@@ -655,9 +654,15 @@ impl Scan<'_> {
         if path.ends_with(".gz") {
             use std::io::Read;
             let mut unpacked = Vec::new();
-            let read = flate2::read::GzDecoder::new(&data[..])
-                .take(max as u64 + 1)
-                .read_to_end(&mut unpacked);
+            let read = if kind == Kind::Logs {
+                flate2::read::MultiGzDecoder::new(&data[..])
+                    .take(max as u64 + 1)
+                    .read_to_end(&mut unpacked)
+            } else {
+                flate2::read::GzDecoder::new(&data[..])
+                    .take(max as u64 + 1)
+                    .read_to_end(&mut unpacked)
+            };
             if read.is_err() && unpacked.is_empty() {
                 self.errors += 1;
                 return;
@@ -668,7 +673,9 @@ impl Scan<'_> {
             }
             data = unpacked;
         }
-        if data.iter().take(1024).any(|b| *b == 0) {
+        // Sparse and rotated authentication logs can contain isolated NUL
+        // runs. Only the line-oriented audit parser handles this exception.
+        if kind != Kind::Logs && data.iter().take(1024).any(|b| *b == 0) {
             return;
         }
         let text = String::from_utf8_lossy(&data);

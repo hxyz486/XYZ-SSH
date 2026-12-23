@@ -308,6 +308,22 @@ impl Render for Workspace {
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::key))
             .child(top)
+            .when_some(self.image_job.as_ref(), |e, job| {
+                e.child(
+                    row()
+                        .px_4()
+                        .py_1()
+                        .bg(rgb(PALE))
+                        .flex_shrink_0()
+                        .child(ico("folder-open").text_color(rgb(ACC)))
+                        .child(ell(job.message.clone()).flex_1())
+                        .child(btn(cx, "close", "停止读取", |a, _, _| {
+                            if let Some(job) = &mut a.image_job {
+                                job.cancel();
+                            }
+                        })),
+                )
+            })
             .when(!self.notice.is_empty(), |e| {
                 e.child(
                     row()
@@ -350,7 +366,6 @@ impl Workspace {
                     .justify_center()
                     .items_center()
                     .gap_3()
-                    .pt_12()
                     .child(
                         ico(if no { "network" } else { "search" })
                             .size(px(42.))
@@ -427,10 +442,13 @@ impl Workspace {
         let left = card()
             .w(px(294.))
             .flex_shrink_0()
+            .id("home-actions")
+            .overflow_y_scroll()
             .p_6()
             .gap_3()
             .child(
                 col()
+                    .flex_shrink_0()
                     .rounded_lg()
                     .p_4()
                     .bg(rgb(0x233449))
@@ -450,6 +468,12 @@ impl Workspace {
                     .child(sub("SSH    /    SFTP    /    只读分析").text_color(rgb(0xc3d0dd))),
             )
             .child(main_btn(cx, "plus", "新建 SSH 连接", connect_new).h(px(41.)))
+            .child(
+                btn(cx, "folder", "只读分析 E01 镜像", |a, _, _| {
+                    a.pick_images()
+                })
+                .justify_start(),
+            )
             .child(
                 btn(cx, "folder-open", "打开本地数据库", |a, w, c| {
                     a.open_db_file(w, c)
@@ -561,37 +585,14 @@ impl Workspace {
                         ))
                     }),
             );
-        col().flex_1().items_center().justify_center().p_6().child(
-            col()
-                .size_full()
-                .max_w(px(1080.))
-                .max_h(px(645.))
-                .gap_5()
-                .child(
-                    row()
-                        .child(img(self.logo.clone()).size(px(58.)).rounded_lg())
-                        .gap_4()
-                        .child(
-                            col()
-                                .child(
-                                    div()
-                                        .text_size(px(30.))
-                                        .font_weight(FontWeight::BOLD)
-                                        .child("XYZ-SSH"),
-                                )
-                                .child(sub("服务器连接与取证分析")),
-                        ),
-                )
-                .child(
-                    row()
-                        .items_stretch()
-                        .gap_5()
-                        .flex_1()
-                        .min_h_0()
-                        .child(left)
-                        .child(right),
-                ),
-        )
+        row()
+            .flex_1()
+            .min_h_0()
+            .items_stretch()
+            .p_5()
+            .gap_5()
+            .child(left)
+            .child(right)
     }
     fn connect_view(&self, cx: &Cx) -> Div {
         let p = &self.editing;
@@ -744,6 +745,7 @@ impl Workspace {
                     bar()
                         .child(title("分析历史"))
                         .child(inp(&self.form["history"]))
+                        .child(btn(cx, "folder", "分析 E01", |a, _, _| a.pick_images()))
                         .child(btn(cx, "folder-open", "选择历史目录", |a, _, _| {
                             if let Some(path) = rfd::FileDialog::new().pick_folder() {
                                 a.load_archive(path)

@@ -37,7 +37,32 @@ pub fn is_host(p: &str) -> bool {
 fn setting<'a>(s: &'a str, k: &str) -> Option<&'a str> {
     s.lines()
         .filter_map(|l| l.trim().split_once('='))
-        .find_map(|(name, val)| (name == k).then(|| val.trim().trim_matches(['\'', '"'])))
+        .filter(|(name, _)| name.trim() == k)
+        .map(|(_, value)| value.trim().trim_matches(['\'', '"']).trim())
+        .find(|value| !value.is_empty())
+}
+// A legacy release file can be visited before os-release. Keep its extra
+// version detail without allowing traversal order to decide the primary name.
+pub(super) fn release_summary(r: &mut Report) {
+    let mut releases = std::mem::take(&mut r.releases);
+    releases.sort_by_key(|(path, _)| match path.as_str() {
+        "/etc/os-release" => 0,
+        "/usr/lib/os-release" => 1,
+        "/etc/lsb-release" => 2,
+        "/etc/centos-release" => 3,
+        _ => 4,
+    });
+    let mut seen = HashSet::new();
+    for (path, name) in releases {
+        if !name.is_empty() && seen.insert(name.clone()) {
+            let label = if seen.len() == 1 {
+                "操作系统"
+            } else {
+                "发行版补充版本"
+            };
+            r.trace(label, name, &path);
+        }
+    }
 }
 pub fn inspect(p: &str, s: &str, r: &mut Report) {
     let x = s.trim();
@@ -47,20 +72,20 @@ pub fn inspect(p: &str, s: &str, r: &mut Report) {
             if let Some(os) =
                 setting(x, "PRETTY_NAME").or_else(|| setting(x, "DISTRIB_DESCRIPTION"))
             {
-                r.once("操作系统", os, p);
-            } else if let Some(os) = setting(x, "NAME") {
-                r.once(
-                    "操作系统",
-                    &format!("{} {}", os, setting(x, "VERSION_ID").unwrap_or("")),
-                    p,
-                );
+                r.releases.push((p.into(), clean(os, 1024)));
+            } else if let Some(os) = setting(x, "NAME").or_else(|| setting(x, "DISTRIB_ID")) {
+                let version = setting(x, "VERSION_ID")
+                    .or_else(|| setting(x, "DISTRIB_RELEASE"))
+                    .unwrap_or("");
+                r.releases
+                    .push((p.into(), clean(&format!("{os} {version}"), 1024)));
             }
         }
         "/etc/redhat-release" | "/etc/centos-release" => {
             if let Some(l) = x.lines().next()
                 && l.contains("release")
             {
-                r.once("操作系统", l, p)
+                r.releases.push((p.into(), clean(l, 1024)));
             }
         }
         "/etc/debian_version" if plain.is_match(x) => r.add("基础信息", "Debian 基础版本", x, p),
@@ -180,7 +205,8 @@ pub fn inspect(p: &str, s: &str, r: &mut Report) {
 pub fn wtmp(p: &str, data: &[u8], r: &mut Report) {
     // glibc Linux utmp layout only. Ignore partial records and invalid time values.
     let mut boots = 0;
-    for b in data.as_chunks::<384>().0.iter().rev() {
+    let mut logins = 0;
+    for (index, b) in data.as_chunks::<384>().0.iter().enumerate().rev() {
         let kind = u16::from_le_bytes([b[0], b[1]]);
         let ts = u32::from_le_bytes([b[340], b[341], b[342], b[343]]) as i64;
         if !(946684800..=2147483647).contains(&ts) {
@@ -198,9 +224,10 @@ pub fn wtmp(p: &str, data: &[u8], r: &mut Report) {
             };
             let name = field(&b[44..76]);
             let host = field(&b[76..332]);
-            if !re!(r"^[\w.-]{1,32}$").is_match(&name) {
+            if !re!(r"^[\w@.+-]{1,32}$").is_match(&name) {
                 continue;
             }
+            logins += 1;
             let h = if host.parse::<std::net::IpAddr>().is_ok() {
                 host
             } else {
@@ -209,9 +236,17 @@ pub fn wtmp(p: &str, data: &[u8], r: &mut Report) {
             r.add(
                 "登录记录",
                 "wtmp 登录记录",
-                format!("{t} · {name} · {h}"),
+                format!("{t} · {name} · {h} · 第 {} 条", index + 1),
                 p,
             );
         }
+    }
+    if boots + logins > 0 {
+        r.add(
+            "基础信息",
+            "wtmp 历史统计",
+            format!("登录 {logins} 条 · 开机 {boots} 条 · 与认证日志可能重叠，未合并计数"),
+            p,
+        );
     }
 }

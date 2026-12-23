@@ -618,7 +618,13 @@ impl Workspace {
             }));
         });
     }
-    fn show_archive(&mut self, path: PathBuf, snap: Snapshot, w: &mut Window, cx: &mut Cx) {
+    pub(super) fn show_archive(
+        &mut self,
+        path: PathBuf,
+        snap: Snapshot,
+        w: &mut Window,
+        cx: &mut Cx,
+    ) {
         let mut p = Profile::fresh();
         p.host = snap.host.clone();
         p.name = snap.name.clone();

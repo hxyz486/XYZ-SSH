@@ -1,10 +1,10 @@
 # XYZ-SSH
 
-**Rust 原生版 1.0.0 · Windows x64 · AGPL-3.0-only**
+**Rust 桌面版 v1.0.0 · Windows x64 · AGPL-3.0-only**
 
-[下载安装包](https://github.com/hxyz486/XYZ-SSH/releases/download/v1.0.0/XYZ-SSH-Setup-1.0.0-x64.exe) · [下载便携版](https://github.com/hxyz486/XYZ-SSH/releases/download/v1.0.0/XYZ-SSH-Portable-1.0.0-x64.zip) · [发布说明与校验文件](https://github.com/hxyz486/XYZ-SSH/releases/tag/v1.0.0)
+[下载 Windows 安装包](https://github.com/hxyz486/XYZ-SSH/releases/download/v1.0.0/XYZ-SSH-Setup-1.0.0-x64.exe) · [下载便携版](https://github.com/hxyz486/XYZ-SSH/releases/download/v1.0.0/XYZ-SSH-Portable-1.0.0-x64.zip) · [发布说明与校验文件](https://github.com/hxyz486/XYZ-SSH/releases/tag/v1.0.0)
 
-XYZ-SSH 把 SSH 终端、远程文件、服务器分析和数据库快照放在同一个桌面窗口。连接成功且 SFTP 就绪后，客户端按连接设置自动分析文件，保留每条结果的来源路径，并把报告存到本机。可以同时打开多台主机，也可以离线核对历史归档。
+XYZ-SSH 在一个窗口中提供 SSH 终端、远程文件、服务器分析和数据库快照。连接服务器后，客户端可通过 SFTP 自动分析文件。也可以在首页直接选择 Linux E01 镜像，离线查看系统信息和登录记录。每条结果保留来源路径，便于核对原始文件。多台主机的结果可并排对照，并导出为 Markdown 或 JSON。
 
 [使用说明](XYZ-SSH%20使用说明.md) · [项目许可证](LICENSE) · [第三方声明](THIRD_PARTY.txt)
 
@@ -12,15 +12,15 @@ XYZ-SSH 把 SSH 终端、远程文件、服务器分析和数据库快照放在�
 
 ## 安装与更新
 
-使用 `XYZ-SSH-Setup-1.0.0-x64.exe`。如果本机安装了可验证的旧版 1.0.0，请先关闭程序。安装器会沿用原位置，在旁边的 `XYZ-SSH-旧版备份-*` 目录保存旧程序。新安装默认放在 `%LOCALAPPDATA%\Programs\XYZ-SSH`。
+关闭程序后，运行 `XYZ-SSH-Setup-1.0.0-x64.exe`。更新 Rust 桌面版时沿用已注册的安装位置、设置和归档。新安装默认放在 `%LOCALAPPDATA%\Programs\XYZ-SSH`。
 
-新版使用独立的连接配置和归档目录。旧版连接、主机指纹、登录信息、快捷指令和历史报告保留在原处，不自动导入。升级后第一次使用时请新建连接。
+本次更新沿用 v1.0.0 版本号。打开首页可以看到「只读分析 E01 镜像」。下载后可用[校验清单](https://github.com/hxyz486/XYZ-SSH/releases/download/v1.0.0/SHA256SUMS.txt)核对安装包。E01 读取需要另装 Python 和 Dissect，常规 SSH 功能无需这些组件。
 
-旧版与 Rust 版沿用相同的 1.0.0 版本号。打开「设置」，看到「Rust / GPUI」即可确认正在运行新版。也可以对照发布页的 SHA-256 核对安装包。
+从早期非 Rust 版本迁移时，原有配置和报告保留在原处，不自动导入。可在「分析历史」中选择兼容的旧归档。
 
 ## 用法
 
-1. 安装版运行 Setup，便携版解压后运行 `XYZ-SSH.exe`。首次启动新建 SSH 连接，或在「分析历史」中打开兼容的旧版归档。
+1. 安装版运行 Setup，便携版解压后运行 `XYZ-SSH.exe`。首页可新建 SSH 连接、只读分析 E01 镜像，或在「分析历史」中打开兼容的旧版归档。
 2. 在「分析项目」搜索系统、应用栈、站点配置、容器、PVE 和登录记录等信息。单击记录展开来源路径。切换到「远程文件」或「终端」不会清空分析结果。
 3. PVE 宿主机主要提供平台配置、虚拟机清单和任务时间线。若应用部署在来宾内，请分别连接获授权的来宾，或加载对应归档。在「多机对照」中并排查看和导出合并报告。
 4. 数据库页支持本地或远程快照、分页、普通与正则搜索、隐藏空表、CSV 和 JSON 导出。勾选业务记录可将数据源、表名、行号和快照时间附入报告。
@@ -36,11 +36,22 @@ XYZ-SSH 把 SSH 终端、远程文件、服务器分析和数据库快照放在�
 | 可连接的 PVE 宿主机 | 在「PVE」核对平台版本、虚拟机清单、网络配置和任务记录 |
 | 可连接的来宾系统 | 分别建立 SSH 连接，通过「多机对照」比较各台服务器的结果 |
 | XYZ-SSH 生成的归档 | 在「分析历史」中选择归档目录，离线查看已收录的记录 |
-| 只有 E01 或 QCOW2 镜像 | 本版没有镜像解析入口。开发测试用外部只读工具提供文件树，测试过程没有启动虚拟机 |
+| 本地 Linux E01 | 在首页点「只读分析 E01 镜像」，或在「分析历史」点「分析 E01」，按系统分别归档 |
+| PVE 镜像里的来宾 | 可读取 `/var/lib/vz/images/<VMID>/` 下无外部依赖的标准命名 QCOW2，暂不支持直接打开外部 QCOW2 |
+
+## 离线镜像分析
+
+每次选择 1 至 8 个本地 `.E01` 首段。同组文件需连续编号并放在同一目录。程序读取分区表、LVM2、ext2/3/4 和 XFS，按系统检查版本文件、SSH 认证日志、部分轮转及 gzip 日志、`wtmp` 和 PVE 任务。每份镜像最多 8 个系统，最多提取 64 MiB，每个系统最多 16 MiB。详见[使用说明](XYZ-SSH%20使用说明.md)。
+
+「基础信息」给出主要发行版和补充版本、认证日志成功和失败条数、成功账号去重数及跨文件相同行数。「登录记录」保留来源行号。`wtmp` 单独统计。请结合「镜像读取范围」和「采集记录」复核未能读取的部分。段号、尾段、数据块总数和归档校验无法替代原镜像的完整性鉴定。
+
+```powershell
+.\XYZ-SSH.exe --e01 "D:\镜像\服务器一.E01" "D:\镜像\服务器二.E01"
+```
 
 ## 运行和数据边界
 
-- 交互界面基于 GPUI。客户端业务、终端集成、分析、数据库读取以及安装与卸载程序均以 Rust 编写。无需另装 WebView、.NET 或 Python 运行时。第三方组件与系统接口包含原生依赖。
+- 交互界面基于 GPUI。客户端、终端、分析引擎、数据库读取以及安装与卸载程序以 Rust 编写。E01 入口已在 Python 3.11 上验证。嵌入的 `assets/ewf_reader.py` 以隔离模式调用 `dissect.evidence`、`dissect.volume`、`dissect.extfs`、`dissect.xfs` 和 `dissect.hypervisor`。这些运行组件不随安装包分发。
 - 原生版使用独立的 `%LOCALAPPDATA%\XYZ-SSH-Rust` 目录存放设置、连接和主机指纹。在同一 Windows 用户下，安装版和便携版共用这份配置。可选密码保存使用 DPAPI 并绑定服务器指纹。
 - 自动分析通过 SFTP 读取，不自动执行远端指令。终端和文件管理包含写入操作，请只在授权副本上使用。分析归档、表格和摘录可能包含业务数据，应妥善保管。
 - 归档位于可执行文件同级的 `分析数据-Rust`。打开时核对 `analysis.json`、`report.md`、`collection.json` 与 `index.json` 的 SHA-256 记录。校验可发现文件与索引不一致，不能替代来源鉴定或数字签名。
@@ -64,6 +75,7 @@ XYZ-SSH 把 SSH 终端、远程文件、服务器分析和数据库快照放在�
 | 目录 | 职责 |
 | --- | --- |
 | `src` | GPUI、会话状态、界面、文件和表格交互、业务核对与配置 |
+| `assets/ewf_reader.py` | 仅在选择 E01 时调用的只读镜像适配器 |
 | `crates/transport` | SSH、SFTP、主机指纹及 Windows 伪终端 |
 | `crates/analysis` | 只读文件分析、PVE、搜索、归档和静态预览 |
 | `crates/database` | 本地业务快照、物理表、检索、统计和导出 |
@@ -88,6 +100,7 @@ cargo build --manifest-path crates/setup/Cargo.toml --release --locked --bin XYZ
 cargo fmt --check
 cargo clippy --release --locked --all-targets -- -D warnings
 cargo test --release --locked
+python -B -X utf8 -m unittest discover -s tests -p test_ewf_reader.py
 foreach ($module in 'analysis','transport','database','database/online','setup','notices') {
     cargo test --manifest-path "crates/$module/Cargo.toml" --locked
     if ($LASTEXITCODE) { throw "测试未通过 $module" }
