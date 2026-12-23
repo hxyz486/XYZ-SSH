@@ -1542,7 +1542,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xyz-database"
-version = "2.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "chrono",
  "csv",
@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "xyz-database-online"
-version = "2.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "futures-util",
  "smallvec",

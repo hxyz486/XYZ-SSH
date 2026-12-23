@@ -3,6 +3,8 @@
 /build/
 **/target/
 **/分析数据/
+**/分析数据-Rust/
+**/XYZ-SSH-旧版备份-*/
 **/config.json
 **/.env*
 **/known_hosts*

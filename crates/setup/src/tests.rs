@@ -3,14 +3,25 @@
 use super::*;
 use tempfile::{TempDir, tempdir};
 
-const ORIGINAL: [&[u8]; 5] = [b"app", b"remove", b"license", b"notices", b"icon"];
-const UPDATE: [&[u8]; 5] = [b"app v2", b"remove v2", b"license", b"notices v2", b"icon"];
+pub(super) const ORIGINAL: [&[u8]; 6] = [
+    b"app", b"remove", b"license", b"notices", b"icon", b"manual",
+];
+const UPDATE: [&[u8]; 6] = [
+    b"app v2",
+    b"remove v2",
+    b"license",
+    b"notices v2",
+    b"icon",
+    b"manual v2",
+];
 
-fn fixture() -> Result<(TempDir, Layout)> {
+pub(super) fn fixture() -> Result<(TempDir, Layout)> {
     let sandbox = tempdir()?;
+    let scratch = sandbox.path();
     let layout = Layout {
-        root: sandbox.path().join("模拟 用户").join("XYZ-SSH-Rust"),
-        settings: sandbox.path().join("settings"),
+        root: sandbox.path().join("模拟 用户").join("XYZ-SSH"),
+        legacy: false,
+        settings: scratch.join("settings"),
         menu: sandbox.path().join("menu"),
         desktop: sandbox.path().join("desktop"),
         temp: sandbox.path().join("temp"),
@@ -26,13 +37,13 @@ fn fixture() -> Result<(TempDir, Layout)> {
     Ok((sandbox, layout))
 }
 
-fn shortcut() -> Result<Vec<u8>> {
+pub(super) fn shortcut(_manual: bool) -> Result<Vec<u8>> {
     Ok(b"link".to_vec())
 }
 fn ok() -> Result<()> {
     Ok(())
 }
-fn fail() -> Result<()> {
+pub(super) fn fail() -> Result<()> {
     anyhow::bail!("simulated transaction failure")
 }
 
@@ -42,7 +53,7 @@ fn update_uninstall_preserves_all_user_files() -> Result<()> {
     let config = layout.settings.join("settings.txt");
     fs::write(&config, b"settings")?;
     assert_eq!(layout.install_with(ORIGINAL, shortcut, ok)?, 0);
-    let analysis = layout.root.join("分析数据");
+    let analysis = layout.root.join("分析数据-Rust");
     fs::create_dir(&analysis)?;
     let case = analysis.join("case.txt");
     fs::write(&case, b"archive")?;
@@ -129,6 +140,7 @@ fn running_image_can_be_moved_out_of_the_installation() -> Result<()> {
         ensure!(scratch.join("test-fixture").is_file());
         let layout = Layout {
             root: root.clone(),
+            legacy: false,
             settings: scratch.join("settings"),
             menu: scratch.join("menu"),
             desktop: scratch.join("desktop"),

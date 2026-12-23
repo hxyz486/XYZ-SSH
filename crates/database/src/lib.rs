@@ -1,6 +1,7 @@
 //! Offline, read-only database snapshots. Never execute SQL or load database extensions.
 //! All paging, matching and export use the same projected, sanitized set of cells.
 #![forbid(unsafe_code)]
+mod accounts;
 mod audit;
 mod physical;
 mod privacy;
@@ -8,6 +9,7 @@ mod sql;
 mod sqlite;
 mod text;
 
+pub use accounts::{AccountKind, AccountSummary};
 pub use physical::{business_summary, is_business_table};
 
 use regex::{Regex, RegexBuilder};

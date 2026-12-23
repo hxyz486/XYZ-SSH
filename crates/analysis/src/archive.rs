@@ -468,9 +468,7 @@ pub fn group(base: &Path) -> Result<(Vec<(PathBuf, Snapshot)>, usize), String> {
         }
     }
     if out.is_empty() {
-        return Err(
-            "未找到可校验的归档。请选择「分析数据」根目录或含 index.json 的单次归档目录。".into(),
-        );
+        return Err("未找到可校验的归档。请选择归档根目录或含 index.json 的单次归档目录。".into());
     }
     out.sort_by(|a, b| a.1.name.cmp(&b.1.name));
     Ok((out, skipped))

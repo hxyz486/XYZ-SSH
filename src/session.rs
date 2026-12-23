@@ -83,9 +83,12 @@ pub struct Session {
     pub found: Vec<Finding>,
     pub search_msg: String,
     pub db: Option<Arc<Database>>,
+    pub account_tables: BTreeMap<String, xyz_database::AccountKind>,
+    pub accounts: Option<xyz_database::AccountSummary>,
+    pub show_accounts: bool,
     pub db_path: String,
     pub db_time: String,
-    pub excerpts: BTreeMap<(String, String, usize), Finding>,
+    pub excerpts: BTreeMap<(String, String, String, usize), Finding>,
     pub unsaved_excerpt: bool,
     pub loading_db: bool,
     pub db_msg: String,
@@ -106,7 +109,16 @@ impl Session {
     pub fn dirty(&self, cx: &App) -> bool {
         self.writable && self.editor.read(cx).value().as_ref() != self.baseline
     }
-    fn for_report(&self) -> Option<Snapshot> {
+    // Row indices are one-based. Zero selects only the aggregate for this snapshot.
+    pub fn excerpt_key(&self, index: usize) -> (String, String, String, usize) {
+        (
+            self.db_path.clone(),
+            self.db_time.clone(),
+            self.table.clone(),
+            index,
+        )
+    }
+    pub(super) fn for_report(&self) -> Option<Snapshot> {
         let mut report = if let Some(snapshot) = self.snapshot.as_ref() {
             snapshot.clone()
         } else if !self.excerpts.is_empty() {
@@ -211,6 +223,9 @@ impl Session {
             found: vec![],
             search_msg: String::new(),
             db: None,
+            account_tables: Default::default(),
+            accounts: None,
+            show_accounts: false,
             db_path: String::new(),
             db_time: String::new(),
             excerpts: BTreeMap::new(),

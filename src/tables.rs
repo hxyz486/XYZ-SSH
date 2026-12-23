@@ -45,7 +45,7 @@ fn auto_candidates(rows: &[Finding]) -> Vec<String> {
         .map(|f| f.path.clone())
         .collect()
 }
-fn apply(
+pub(super) fn apply(
     s: &mut Session,
     result: Result<Database, String>,
     path: String,
@@ -64,6 +64,9 @@ fn apply(
                 .map(|v| v.name.clone())
                 .unwrap_or_default();
             s.db_msg = format!("{} 张表　{}", tables.len(), db.notes().join(" · "));
+            s.account_tables = db.account_tables();
+            s.accounts = db.account_summary(&s.table);
+            s.show_accounts = false;
             s.db = Some(Arc::new(db));
             s.db_path = path;
             s.db_time = chrono::Local::now().to_rfc3339();
@@ -254,6 +257,7 @@ impl Workspace {
         p.name = table.clone();
         p.host = host.clone();
         p.port = port;
+        p.user.clone_from(&username);
         let label = format!("{host}:{port}  /  {database}  /  {table}");
         let id = self.new_tab(p, Kind::Data, w, c);
         let s = self.tab();
@@ -317,6 +321,9 @@ impl Workspace {
                 .child(sub(
                     "每次读取一张表，最多 20,000 行、16 MiB。查询后关闭连接。",
                 ))
+                .child(sub(
+                    "忘记库口令时，请由数据库管理员重置或开通专用只读账号。",
+                ))
                 .child(
                     row()
                         .child(btn(c, "arrow-left", "取消", |a, w, c| {
@@ -333,13 +340,28 @@ impl Workspace {
     }
     pub fn excerpt(&mut self, index: usize) {
         let s = self.tab();
-        let id = (s.db_path.clone(), s.table.clone(), index);
+        let id = s.excerpt_key(index);
         if s.excerpts.remove(&id).is_some() {
             s.unsaved_excerpt = !s.excerpts.is_empty();
             return;
         }
         if s.excerpts.len() >= 200 {
-            self.notice = "本次最多摘录 200 行，可直接导出整表。".into();
+            self.notice = "本次最多摘录 200 项，可直接导出整表。".into();
+            return;
+        }
+        if index == 0 {
+            if let Some(summary) = &s.accounts {
+                s.excerpts.insert(
+                    id,
+                    Finding {
+                        category: "数据库统计".into(),
+                        label: format!("{} · {}", s.table, summary.kind.caption()),
+                        value: summary.description(),
+                        path: format!("{} · 快照 {}", s.db_path, s.db_time),
+                    },
+                );
+                s.unsaved_excerpt = true;
+            }
             return;
         }
         let Some(db) = s.db.as_ref() else {
@@ -370,8 +392,12 @@ impl Workspace {
         );
         s.unsaved_excerpt = true;
     }
-    fn choose_table(&mut self, name: String, marked: usize) {
+    pub(super) fn choose_table(&mut self, name: String, marked: usize) {
         let s = self.tab();
+        if s.table != name {
+            s.accounts = s.db.as_ref().and_then(|db| db.account_summary(&name));
+            s.show_accounts = false;
+        }
         s.table = name;
         s.db_page = marked.saturating_sub(1) / PAGE + 1;
         s.hits = None;
@@ -477,6 +503,54 @@ impl Workspace {
             },
         )
     }
+    fn account_panel(&self, c: &Cx, summary: &xyz_database::AccountSummary) -> Div {
+        let s = self.cur();
+        let sample = if summary.checked < summary.total {
+            "前"
+        } else {
+            "共"
+        };
+        let stats = format!(
+            "去重 {} 项　{} {} 行",
+            summary.count, sample, summary.checked
+        );
+        let header = row()
+            .child(title(summary.kind.caption()))
+            .child(sub(stats).truncate().flex_1())
+            .child(toggle(
+                c,
+                s.excerpts.contains_key(&s.excerpt_key(0)),
+                "摘录统计",
+                |a, _, _| a.excerpt(0),
+            ))
+            .child(btn(
+                c,
+                if s.show_accounts {
+                    "chevron-up"
+                } else {
+                    "chevron-down"
+                },
+                if s.show_accounts { "收起" } else { "详情" },
+                |a, _, _| {
+                    let s = a.tab();
+                    s.show_accounts = !s.show_accounts;
+                },
+            ));
+        let detail = "按快照顺序取前 5,000 行，去除首尾空白，区分大小写。统计不代表可登录人数。";
+        col()
+            .px_3()
+            .py_1()
+            .flex_shrink_0()
+            .bg(rgb(PAPER))
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .child(header)
+            .when(s.show_accounts, |e| {
+                e.child(sub(summary.description()).py_1())
+                    .child(sub(detail).pb_1())
+            })
+    }
+
     pub fn db_view(&self, c: &Cx) -> Div {
         let s = self.cur();
         if s.db_sources && s.kind != Kind::Data {
@@ -499,6 +573,10 @@ impl Workspace {
                 }))
             })
             .child(ell(s.db_path.clone()).flex_1().text_color(rgb(SUB)))
+            .when(
+                s.kind == Kind::Data && !s.profile.host.is_empty() && s.db.is_some(),
+                |e| e.child(tag(format!("连接账号 {}", shorten(&s.profile.user, 24)))),
+            )
             .child(btn(c, "folder-open", "本地文件", |a, w, c| {
                 a.open_db_file(w, c)
             }))
@@ -520,9 +598,9 @@ impl Workspace {
                     .px_3()
                     .py_1()
                     .bg(rgb(PALE))
-                    .child(tag(format!("已选 {} 行", s.excerpts.len())))
+                    .child(tag(format!("已选 {} 项", s.excerpts.len())))
                     .child(
-                        sub("导出报告将附上数据源、表名、行号和快照时间")
+                        sub("报告附数据源、表名和快照时间，原始行附行号")
                             .truncate()
                             .flex_1(),
                     )
@@ -555,6 +633,12 @@ impl Workspace {
                     .hover(|e| e.bg(rgb(PAPER)))
                     .when(t.name == s.table, |e| e.bg(rgb(PALE)).text_color(rgb(ACC)))
                     .child(ell(t.name.clone()).flex_1())
+                    .when_some(s.account_tables.get(&t.name), |e, kind| {
+                        e.child(tag(match kind {
+                            xyz_database::AccountKind::Website => "业务账号",
+                            xyz_database::AccountKind::Database => "库角色",
+                        }))
+                    })
                     .child(sub(t.rows.to_string()))
                     .on_click(c.listener(move |a, _, _, c| {
                         a.choose_table(name.clone(), 0);
@@ -599,6 +683,9 @@ impl Workspace {
                 |a, _, c| a.search_db(c),
             ));
         let mut content = col().flex_1().child(filterbar);
+        if let Some(summary) = &s.accounts {
+            content = content.child(self.account_panel(c, summary));
+        }
         if let Some(hits) = &s.hits {
             let mut list = scroll("matches");
             for (i, h) in hits.iter().enumerate() {
@@ -698,11 +785,7 @@ impl Workspace {
                             .flex_shrink_0()
                             .when(i == 0, |e| e.child(sub("摘录 / 行").pl_2()))
                             .when(i != 0, |e| {
-                                let selected = s.excerpts.contains_key(&(
-                                    s.db_path.clone(),
-                                    s.table.clone(),
-                                    i,
-                                ));
+                                let selected = s.excerpts.contains_key(&s.excerpt_key(i));
                                 e.child(
                                     button(
                                         c,

@@ -707,7 +707,7 @@ impl Workspace {
         let q = value(&self.form["history"], cx);
         let mut body = scroll("history").p_3().child(
             sub(
-                "可选择单次归档，或选择「分析数据」根目录。批量打开每个来源最近的一份，最多 8 份。",
+                "默认显示「分析数据-Rust」中的归档。手动选择目录后可打开每个来源最近的一份，最多 8 份。",
             )
             .px_2()
             .py_2()
@@ -1137,7 +1137,7 @@ impl Workspace {
                 .flex_shrink_0(),
             );
             if !s.excerpts.is_empty() {
-                body = body.child(tag(format!("已选摘录　{} 行", s.excerpts.len())));
+                body = body.child(tag(format!("已选摘录　{} 项", s.excerpts.len())));
             }
             for (name, _) in CATS {
                 let mut rows: Vec<_> = s.findings().iter().filter(|v| v.category == name).collect();
@@ -1216,6 +1216,42 @@ impl Workspace {
                 .child(btn(cx, "", "JSON", |a, _, _| a.report(false, true)))
         }
         let mut main = col().flex_1().child(tools);
+        if s.page == "网站" && !search {
+            let business = s
+                .account_tables
+                .values()
+                .filter(|&&kind| kind == xyz_database::AccountKind::Website)
+                .count();
+            let roles = s.account_tables.len() - business;
+            let note = if s.loading_db {
+                "正在读取快照，完成后会自动统计账号字段。".into()
+            } else if s.db.is_none() {
+                "尚未加载业务快照。可在数据库页打开授权的数据副本。".into()
+            } else if s.account_tables.is_empty() {
+                "当前快照未识别到业务账号表或数据库角色表。".into()
+            } else {
+                format!("当前快照　业务账号表 {business} 张　数据库角色表 {roles} 张")
+            };
+            main = main.child(
+                row()
+                    .px_4()
+                    .py_2()
+                    .bg(rgb(PAPER))
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .child(col().flex_1().gap_1().child(ell(note)).child(sub(
+                        "表结构仅作分类依据。登录问题请通过网站找回或联系管理员重置。",
+                    )))
+                    .child(btn(cx, "database", "查看数据库", |a, w, c| {
+                        let s = a.tab();
+                        s.db_sources = false;
+                        if let Some(summary) = &s.accounts {
+                            s.show_accounts = summary.kind == xyz_database::AccountKind::Website;
+                        }
+                        a.page("数据库", w, c);
+                    })),
+            );
+        }
         if s.page == "数据库" && !search {
             main = main.child(
                 bar()

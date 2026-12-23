@@ -69,9 +69,9 @@ fn main() {
    BEGIN
      BLOCK "040904B0"
      BEGIN
-       VALUE "FileDescription", "XYZ-SSH (Rust) {kind}\0"
+       VALUE "FileDescription", "XYZ-SSH {kind}\0"
        VALUE "FileVersion", "{version}\0"
-       VALUE "ProductName", "XYZ-SSH (Rust)\0"
+       VALUE "ProductName", "XYZ-SSH\0"
        VALUE "ProductVersion", "{version}\0"
        VALUE "OriginalFilename", "{name}.exe\0"
      END

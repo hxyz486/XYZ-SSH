@@ -143,14 +143,22 @@ pub fn inspect(p: &str, s: &str, r: &mut Report) {
                 return;
             };
             let mut server = true;
+            let mut mysql_section = false;
             for (i, line) in s.lines().enumerate() {
                 let line = line.split('#').next().unwrap_or("").trim();
                 if service == "SSH" && re!(r"(?i)^match\b").is_match(line) {
                     break;
                 }
                 if line.starts_with('[') && service == "MySQL" {
-                    server = matches!(line, "[server]" | "[mysqld]" | "[mariadb]");
+                    server = matches!(
+                        line.to_ascii_lowercase().as_str(),
+                        "[server]" | "[mysqld]" | "[mariadb]"
+                    );
+                    mysql_section = server;
                     continue;
+                }
+                if service == "PostgreSQL" || mysql_section {
+                    auth::server_setting(service, line, r);
                 }
                 if server
                     && let Some(m) =

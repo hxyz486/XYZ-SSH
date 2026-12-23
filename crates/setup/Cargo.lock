@@ -517,7 +517,7 @@ dependencies = [
 
 [[package]]
 name = "xyz-setup"
-version = "2.0.0-alpha.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "embed-resource",

@@ -65,6 +65,7 @@ macro_rules! re {
 
 mod app;
 mod audit;
+mod auth;
 mod deploy;
 mod host;
 mod pve;
@@ -176,6 +177,7 @@ impl Report {
         });
     }
     fn finish(&mut self) {
+        auth::policy_summary(self);
         for db in std::mem::take(&mut self.db) {
             let Some(app) = self
                 .apps

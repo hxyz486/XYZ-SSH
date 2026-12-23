@@ -1,6 +1,7 @@
-//! Per-user Windows setup. All file names are fixed by this binary; no path is
-//! loaded from an uninstall manifest, a command-line parameter or the registry.
+//! Current-user Windows installer. Validate the registered product directory
+//! and use fixed filenames for installation, rollback and uninstallation.
 mod changes;
+mod legacy;
 mod shell;
 
 use anyhow::{Context, Result, ensure};
@@ -13,21 +14,24 @@ use std::{
 };
 
 use changes::Changes;
-pub use shell::{ask, info, run};
+pub use shell::{ask, info, quiet, run};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const OWNER: &str = "xyz-ssh-rust:per-user:1";
 const APP: &str = "XYZ-SSH.exe";
 const REMOVE: &str = "XYZ-SSH-Uninstall.exe";
-const SHORTCUT: &str = "XYZ-SSH (Rust).lnk";
+const SHORTCUT: &str = "XYZ-SSH.lnk";
+const MANUAL: &str = "XYZ-SSH 使用说明.md";
+const HELP: &str = "使用说明.lnk";
 const MARKER: &str = ".xyz-ssh-rust-install";
-const APP_FILES: [&str; 5] = [APP, REMOVE, "LICENSE", "THIRD_PARTY.txt", "XYZ.ico"];
+const APP_FILES: [&str; 6] = [APP, REMOVE, "LICENSE", "THIRD_PARTY.txt", "XYZ.ico", MANUAL];
 const UNINSTALLER: usize = 1;
 const REPARSE: u32 = 0x400;
 
 pub struct Layout {
     pub root: PathBuf,
     pub settings: PathBuf,
+    pub legacy: bool,
     menu: PathBuf,
     desktop: PathBuf,
     temp: PathBuf,
@@ -89,7 +93,11 @@ impl Layout {
         APP_FILES
             .iter()
             .map(|n| self.root.join(n))
-            .chain([self.menu.join(SHORTCUT), self.desktop.join(SHORTCUT)])
+            .chain([
+                self.menu.join(SHORTCUT),
+                self.desktop.join(SHORTCUT),
+                self.menu.join(HELP),
+            ])
             .collect()
     }
 
@@ -133,12 +141,12 @@ impl Layout {
             OpenOptions::new()
                 .write(true)
                 .open(self.app())
-                .context("请先关闭正在运行的 XYZ-SSH (Rust)，并检查当前账户是否具有写入权限。")?;
+                .context("请先关闭正在运行的 XYZ-SSH，并检查当前账户是否具有写入权限。")?;
         }
         Ok(())
     }
 
-    pub fn install(&self, files: [&[u8]; 5]) -> Result<usize> {
+    pub fn install(&self, files: [&[u8]; 6]) -> Result<(usize, Option<PathBuf>)> {
         ensure!(
             files[0].starts_with(b"MZ")
                 && files[1].starts_with(b"MZ")
@@ -146,17 +154,23 @@ impl Layout {
             "安装包缺少有效的程序文件。"
         );
         let size = files.iter().map(|f| f.len()).sum::<usize>().div_ceil(1024) as u32;
-        self.install_with(
+        self.check_paths()?;
+        let backup = self
+            .legacy
+            .then(|| legacy::Backup::begin(self))
+            .transpose()?;
+        let kept = self.install_with(
             files,
-            || shell::make_link(self),
+            |manual| shell::make_link(self, manual),
             || shell::register(self, size),
-        )
+        )?;
+        Ok((kept, backup.map(legacy::Backup::commit)))
     }
 
     fn install_with(
         &self,
-        data: [&[u8]; 5],
-        shortcut: impl FnOnce() -> Result<Vec<u8>>,
+        data: [&[u8]; 6],
+        shortcut: impl Fn(bool) -> Result<Vec<u8>>,
         register: impl FnOnce() -> Result<()>,
     ) -> Result<usize> {
         let old = self.previous()?;
@@ -177,6 +191,7 @@ impl Layout {
         }
         self.check_idle()?;
         fs::create_dir_all(&self.root)?;
+        fs::create_dir_all(&self.menu)?;
         self.check_paths()?;
         let mut changes = Changes::default();
         let mut marker = format!("{OWNER}\n");
@@ -184,17 +199,27 @@ impl Layout {
             changes.replace(&files[i], bytes, replaced[i].1)?;
             marker.push_str(&format!("{}\n", checksum(bytes)));
         }
-        let link = shortcut()?;
+        let link = shortcut(false)?;
+        let manual_link = shortcut(true)?;
         let mut preserved = 0;
         for (i, path) in files.iter().enumerate().skip(data.len()) {
             let (exists, owned) = replaced[i];
-            if exists && !owned {
+            let manual = i == data.len() + 2;
+            let link = if manual { &manual_link } else { &link };
+            if exists
+                && !owned
+                && self.legacy
+                && shell::legacy_link(self, path, manual).unwrap_or(false)
+            {
+                // The previous setup points to the very same file. Retain the link.
+                marker.push_str(&digest(path)?);
+            } else if exists && !owned {
                 // A pre-existing or user-edited shortcut is never claimed.
                 preserved += 1;
                 marker.push_str(&"0".repeat(64));
             } else {
-                changes.replace(path, &link, owned)?;
-                marker.push_str(&checksum(&link));
+                changes.replace(path, link, owned)?;
+                marker.push_str(&checksum(link));
             }
             marker.push('\n');
         }
@@ -242,7 +267,12 @@ impl Layout {
             // A running Windows executable may be renamed, but its image can stay
             // locked until process exit. Let Windows clean up the per-user temp copy.
             let dir = if i == UNINSTALLER {
-                &self.temp
+                // Rename on the same filesystem, including custom drive installs.
+                if self.temp.components().next() == self.root.components().next() {
+                    &self.temp
+                } else {
+                    self.root.parent().context("安装目录无效")?
+                }
             } else {
                 path.parent().unwrap()
             };
@@ -253,6 +283,7 @@ impl Layout {
         changes.commit();
         // Never recurse. A data directory, including an empty one, must survive.
         let _ = fs::remove_dir(&self.root);
+        let _ = fs::remove_dir(&self.menu);
         Ok(preserved)
     }
 }

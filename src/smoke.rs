@@ -5,10 +5,16 @@ pub fn start(view: Entity<Workspace>, w: &mut Window, c: &mut App) {
     w.spawn(c,async move|cx|{
         let output=PathBuf::from("build/ui");
         std::fs::create_dir_all(&output).unwrap();
-        for page in ["start","connect","home","basic","pve","table","files","editor","console","commands","history","settings","online","local"]{
+        for page in ["start","connect","home","basic","pve","table","statistics","site","files","editor","console","commands","history","settings","online","local"]{
             cx.update(|w,c|view.update(c,|a,c|{
                 match page{
-                    "start"=>{a.config=Config::default();a.notice.clear()}
+                    "start"=>{
+                        if std::env::var_os("XYZ_TEST_LOOPBACK_PORT").is_some(){
+                            assert!(a.config_valid && a.config.profiles.is_empty());
+                            assert!(archive::list(&store::archive_dir()).is_empty());
+                        }
+                        a.config=Config::default();a.notice.clear()
+                    }
                     "connect"=>a.edit(Profile::fresh(),w,c),
                     "home"=>{
                         a.open_screen(Screen::Home,w,c);
@@ -33,6 +39,30 @@ pub fn start(view: Entity<Workspace>, w: &mut Window, c: &mut App) {
                         a.excerpt(2);
                         assert_eq!(a.cur().excerpts.len(),1);
                         assert!(a.cur().unsaved_excerpt);
+                    }
+                    "statistics"=>{
+                        let example="username,region\nSampleA,北区\nSampleA,东区\nSampleB,西区\n,南区\n";
+                        let db=Database::open("members.csv",example.as_bytes().to_vec());
+                        tables::apply(a.tab(),db,"/demo/members.csv".into(),w,c);
+                        a.tab().show_accounts=true;
+                        let stats=a.cur().accounts.as_ref().unwrap();
+                        assert_eq!((stats.count,stats.repeated,stats.missing),(2,1,1));
+                        a.excerpt(0);
+                        let export=a.cur().for_report().unwrap();
+                        let record=export.findings.last().unwrap();
+                        assert_eq!(record.category,"数据库统计");
+                        assert!(!record.value.contains("SampleA"));
+                        assert_eq!(a.cur().excerpts.len(),2);
+                    }
+                    "site"=>{
+                        a.page("网站",w,c);
+                        assert!(a.cur().show_accounts);
+                        assert_eq!(a.cur().account_tables.len(),1);
+                        a.page("数据库",w,c);
+                        assert_eq!(a.cur().accounts.as_ref().unwrap().count,2);
+                        a.excerpt(0);
+                        assert_eq!(a.cur().excerpts.len(),1);
+                        a.page("网站",w,c);
                     }
                     "files"=>{
                         let s=a.tab();s.dir="/demo".into();set(&s.f["dir"],s.dir.clone(),w,c);
@@ -162,7 +192,7 @@ pub fn start(view: Entity<Workspace>, w: &mut Window, c: &mut App) {
                 w.render_to_image().unwrap().save(output.join("batch.png")).unwrap();
             }).unwrap();
         }
-        std::fs::write(output.join("passed.txt"),"14 frames, isolated sessions").unwrap();
+        std::fs::write(output.join("passed.txt"),"16 frames, isolated sessions").unwrap();
         cx.update(|_,c|c.quit()).unwrap();
     }).detach();
 }

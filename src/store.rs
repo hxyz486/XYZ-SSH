@@ -2,7 +2,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -184,7 +184,7 @@ pub fn archive_dir() -> PathBuf {
         .ok()
         .and_then(|e| e.parent().map(Path::to_owned))
         .unwrap_or_else(home)
-        .join("分析数据")
+        .join("分析数据-Rust")
 }
 pub fn write(path: &Path, data: &[u8]) -> Result<()> {
     let parent = path.parent().context("目标目录无效")?;
@@ -195,13 +195,25 @@ pub fn write(path: &Path, data: &[u8]) -> Result<()> {
     file.persist(path)?;
     Ok(())
 }
+fn read_limited(path: &Path, limit: usize) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)?
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= limit, "本机设置文件超出读取上限");
+    Ok(bytes)
+}
+
 impl Config {
     pub fn load() -> Result<Self> {
-        let path = home().join("config.json");
+        Self::load_from(&home())
+    }
+    fn load_from(folder: &Path) -> Result<Self> {
+        let path = folder.join("config.json");
         if !path.try_exists()? {
             return Ok(Self::default());
         }
-        let mut cfg: Self = serde_json::from_slice(&fs::read(path)?)?;
+        let mut cfg: Self = serde_json::from_slice(&read_limited(&path, 16 * 1024 * 1024)?)?;
         cfg.font = cfg.font.clamp(12, 24);
         Ok(cfg)
     }
@@ -227,6 +239,25 @@ mod tests {
         let c = Config::default();
         assert!(c.profiles.is_empty());
         assert_eq!(c.snippets.len(), 64);
+    }
+    #[test]
+    fn clean_upgrade_does_not_import_legacy_profiles_or_archives() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let old = temp.path().join("XYZ-SSH");
+        let new = temp.path().join("XYZ-SSH-Rust");
+        fs::create_dir(&old)?;
+        fs::write(
+            old.join("config.json"),
+            br#"{"profiles":[{"name":"previous"}],"font":20}"#,
+        )?;
+        fs::write(old.join("known_hosts"), b"previous")?;
+        let clean = Config::load_from(&new)?;
+        assert!(clean.profiles.is_empty());
+        assert_eq!(clean.font, Config::default().font);
+        assert!(!new.exists());
+        assert!(archive_dir().ends_with("分析数据-Rust"));
+        assert_eq!(fs::read(old.join("known_hosts"))?, b"previous");
+        Ok(())
     }
     #[test]
     fn binding() {
