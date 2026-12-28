@@ -271,6 +271,8 @@ def read_image(first):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--check"]:
+        sys.exit(0)
     try:
         read_image(Path(sys.argv[1]))
     except Exception:

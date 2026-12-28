@@ -398,40 +398,99 @@ fn legacy(v: Value, ix: &Index) -> Result<Snapshot, String> {
     crate::enrich(&mut snapshot);
     Ok(snapshot)
 }
-pub fn list(base: &Path) -> Vec<(String, PathBuf)> {
+/// An index is only a locator. Call load() before returning any findings.
+#[derive(Serialize)]
+pub struct ArchiveInfo {
+    pub archive: PathBuf,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub timestamp: String,
+}
+
+#[derive(Default)]
+pub struct Catalog {
+    pub entries: Vec<ArchiveInfo>,
+    pub skipped: usize,
+}
+
+/// Report bad indexes separately from an empty result. Never follow links or
+/// count a still-unpublished .pending- directory as a damaged snapshot.
+pub fn catalog(base: &Path) -> Result<Catalog, String> {
+    directory(base)?;
     let mut items = Vec::new();
-    if directory(base).is_err() {
-        return Vec::new();
-    }
-    let Ok(folders) = fs::read_dir(base) else {
-        return Vec::new();
-    };
-    for parent in folders.flatten() {
+    let mut skipped = 0;
+    for parent in fs::read_dir(base).map_err(err)? {
+        let Ok(parent) = parent else {
+            skipped += 1;
+            continue;
+        };
         if directory(&parent.path()).is_err() {
             continue;
         }
         let Ok(dirs) = fs::read_dir(parent.path()) else {
+            skipped += 1;
             continue;
         };
-        for entry in dirs.flatten() {
+        for entry in dirs {
+            let Ok(entry) = entry else {
+                skipped += 1;
+                continue;
+            };
             let path = entry.path();
-            let Ok(ix) = index(&path) else { continue };
-            let label = format!(
-                "{} · {} · {}",
-                clean(&ix.timestamp, 64),
-                clean(&ix.name, 120),
-                clean(&origin(&ix.host, ix.port), 280)
-            );
+            let Ok(ix) = index(&path) else {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if !name.starts_with(".pending-")
+                    && directory(&path).is_ok()
+                    && (re!(r"^[0-9]{8}_[0-9]{6}_").is_match(&name)
+                        || path.join("index.json").symlink_metadata().is_ok())
+                {
+                    skipped += 1;
+                }
+                continue;
+            };
             let order = chrono::DateTime::parse_from_rfc3339(&ix.timestamp)
                 .map(|t| t.timestamp_micros())
                 .unwrap_or(0);
-            items.push((order, entry.file_name(), label, path));
+            items.push((
+                order,
+                entry.file_name(),
+                ArchiveInfo {
+                    archive: path,
+                    name: ix.name,
+                    host: ix.host,
+                    port: ix.port,
+                    timestamp: ix.timestamp,
+                },
+            ));
         }
     }
-    items.sort_unstable_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
-    items
+    items.sort_unstable_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| b.1.cmp(&a.1))
+            .then_with(|| a.2.archive.cmp(&b.2.archive))
+    });
+    Ok(Catalog {
+        entries: items.into_iter().map(|(_, _, item)| item).collect(),
+        skipped,
+    })
+}
+
+pub fn list(base: &Path) -> Vec<(String, PathBuf)> {
+    catalog(base)
+        .unwrap_or_default()
+        .entries
         .into_iter()
-        .map(|(_, _, label, path)| (label, path))
+        .map(|entry| {
+            let label = format!(
+                "{} · {} · {}",
+                clean(&entry.timestamp, 64),
+                clean(&entry.name, 120),
+                clean(&origin(&entry.host, entry.port), 280)
+            );
+            (label, entry.archive)
+        })
         .collect()
 }
 
@@ -441,11 +500,13 @@ pub fn group(base: &Path) -> Result<(Vec<(PathBuf, Snapshot)>, usize), String> {
     if base.join("index.json").is_file() {
         return Ok((vec![(base.to_owned(), load(base)?)], 0));
     }
+    let catalog = catalog(base)?;
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     let mut budget = 64 * 1024 * 1024u64;
-    let mut skipped = 0;
-    for (_, path) in list(base) {
+    let mut skipped = catalog.skipped;
+    for entry in catalog.entries {
+        let path = entry.archive;
         if !seen.insert(path.parent().map(Path::to_owned)) {
             continue;
         }

@@ -34,6 +34,7 @@ use views::*;
 use xyz_analysis::{
     Finding,
     archive::{self, Snapshot},
+    shorten,
 };
 use xyz_database::{Database, Hit};
 use xyz_transport::{Connect, Entry, Event, Remote, Terminal};
@@ -116,13 +117,6 @@ fn fields(spec: &[(&'static str, &'static str)], w: &mut Window, cx: &mut Cx) ->
             (k, f)
         })
         .collect()
-}
-fn shorten(v: &str, n: usize) -> String {
-    if let Some((off, _)) = v.char_indices().nth(n) {
-        format!("{}…", &v[..off])
-    } else {
-        v.to_owned()
-    }
 }
 fn matches_all(v: &str, q: &str) -> bool {
     let v = v.to_lowercase();

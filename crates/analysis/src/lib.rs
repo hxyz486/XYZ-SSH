@@ -895,6 +895,40 @@ pub fn analyze_with_progress(
     );
     s.report.out
 }
+/// Stable display order shared by the desktop and offline image reports.
+pub fn rank(label: &str) -> u8 {
+    match label {
+        "分析范围无效" | "已达到分析上限" => 0,
+        "操作系统" | "发行版补充版本" | "主机名" | "内核版本" => 1,
+        "镜像来源" | "系统卷" => 2,
+        "认证日志汇总" | "已解析 QCOW2 来宾" => 3,
+        "可辨认登录事件" | "登录账号统计" | "wtmp 历史统计" => 7,
+        "PVE 管理端口" => 2,
+        "pve-manager 版本" => 3,
+        "现存 QEMU 虚拟机" => 4,
+        x if x.starts_with("local ") && x.contains("存储总容量") => 5,
+        x if x.contains("bridge-ports") => 6,
+        "首选 DNS" | "系统时区" => 7,
+        "业务核对" | "MariaDB" | "Nginx 站点配置" => 8,
+        x if x.starts_with("VMID ") && (x.ends_with("名称") || x.ends_with("UUID")) => 9,
+        x if x.starts_with("VMID ") && (x.ends_with("最早成功创建") || x.contains("删除")) => {
+            10
+        }
+        x if x.starts_with("VMID ") => 11,
+        "业务核对范围" | "采集记录" => 12,
+        _ => 20,
+    }
+}
+
+pub fn shorten(v: &str, n: usize) -> String {
+    if let Some((off, _)) = v.char_indices().nth(n) {
+        format!("{}…", &v[..off])
+    } else {
+        v.to_owned()
+    }
+}
 pub mod archive;
+#[cfg(windows)]
+pub mod image;
 pub mod preview;
 pub mod search;

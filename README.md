@@ -4,11 +4,26 @@
 
 [下载 Windows 安装包](https://github.com/hxyz486/XYZ-SSH/releases/download/v1.0.0/XYZ-SSH-Setup-1.0.0-x64.exe) · [下载便携版](https://github.com/hxyz486/XYZ-SSH/releases/download/v1.0.0/XYZ-SSH-Portable-1.0.0-x64.zip) · [发布说明与校验文件](https://github.com/hxyz486/XYZ-SSH/releases/tag/v1.0.0)
 
+[下载 AI 命令行版](https://github.com/hxyz486/XYZ-SSH/releases/download/cli-v1.0.0/XYZ-SSH-CLI-1.0.0-x64.zip) · [CLI 接入与命令说明](CLI.md) · [CLI 发布页](https://github.com/hxyz486/XYZ-SSH/releases/tag/cli-v1.0.0)
+
 XYZ-SSH 在一个窗口中提供 SSH 终端、远程文件、服务器分析和数据库快照。连接服务器后，客户端可通过 SFTP 自动分析文件。也可以在首页直接选择 Linux E01 镜像，离线查看系统信息和登录记录。每条结果保留来源路径，便于核对原始文件。多台主机的结果可并排对照，并导出为 Markdown 或 JSON。
 
 [使用说明](XYZ-SSH%20使用说明.md) · [项目许可证](LICENSE) · [第三方声明](THIRD_PARTY.txt)
 
 ![使用合成连接的启动页](docs/home.png)
+
+## 给 AI 和脚本使用
+
+独立的 Windows x64 命令行版直接读取本地 E01 和桌面版归档。它支持 UTF-8 JSON 请求、结构化摘要、按条件分页查询和 JSONL 输出。无需打开桌面程序。读取已有归档只需一个可执行文件。扫描镜像还需要本机 Python 和 Dissect。
+
+```powershell
+.\XYZ-SSH-CLI.exe schema
+.\XYZ-SSH-CLI.exe doctor
+.\XYZ-SSH-CLI.exe scan "D:\镜像\示例.E01" --save "D:\分析结果"
+.\XYZ-SSH-CLI.exe query "D:\分析结果" --event failure --limit 5
+```
+
+[CLI 说明](CLI.md)包含标准输入示例、字段含义、分页和错误处理。只有显式指定 `scan --save` 才会新建归档。
 
 ## 安装与更新
 
@@ -75,7 +90,8 @@ XYZ-SSH 在一个窗口中提供 SSH 终端、远程文件、服务器分析和�
 | 目录 | 职责 |
 | --- | --- |
 | `src` | GPUI、会话状态、界面、文件和表格交互、业务核对与配置 |
-| `assets/ewf_reader.py` | 仅在选择 E01 时调用的只读镜像适配器 |
+| `assets/ewf_reader.py` | E01 只读镜像适配器，供桌面版和 CLI 共用 |
+| `crates/cli` | 面向 AI 的独立离线命令行程序和进程级测试 |
 | `crates/transport` | SSH、SFTP、主机指纹及 Windows 伪终端 |
 | `crates/analysis` | 只读文件分析、PVE、搜索、归档和静态预览 |
 | `crates/database` | 本地业务快照、物理表、检索、统计和导出 |
@@ -83,16 +99,17 @@ XYZ-SSH 在一个窗口中提供 SSH 终端、远程文件、服务器分析和�
 | `crates/setup` | 当前用户安装与卸载 |
 | `crates/notices` | 校验与生成 Windows 第三方许可清单 |
 
-在工程根目录执行。安装器内嵌客户端和卸载器，须按顺序构建。
+在工程根目录执行。仅需 CLI 时，单独构建 `crates/cli` 即可。安装器内嵌桌面客户端和卸载器，须按顺序构建。
 
 ```powershell
+cargo build --manifest-path crates/cli/Cargo.toml --release --locked
 cargo build --release --locked
 cargo build --manifest-path crates/setup/Cargo.toml --release --locked --bin XYZ-SSH-Uninstall
 cargo run --manifest-path crates/notices/Cargo.toml --locked -- --check
 cargo build --manifest-path crates/setup/Cargo.toml --release --locked --bin XYZ-SSH-Setup
 ```
 
-主程序位于 `target\release\XYZ-SSH.exe`，安装器位于 `crates\setup\target\release\XYZ-SSH-Setup.exe`。若修改依赖，先用相同工具链构建两个项目，再去掉 `--check` 重新生成并核对 `THIRD_PARTY.txt`，最后重建安装器。
+主程序位于 `target\release\XYZ-SSH.exe`，安装器位于 `crates\setup\target\release\XYZ-SSH-Setup.exe`。若修改依赖，先用相同工具链构建桌面版、CLI 和安装程序相关项目，再去掉 `--check` 重新生成并核对 `THIRD_PARTY.txt`，最后重建安装器。
 
 ### 测试
 
@@ -101,7 +118,7 @@ cargo fmt --check
 cargo clippy --release --locked --all-targets -- -D warnings
 cargo test --release --locked
 python -B -X utf8 -m unittest discover -s tests -p test_ewf_reader.py
-foreach ($module in 'analysis','transport','database','database/online','setup','notices') {
+foreach ($module in 'analysis','cli','transport','database','database/online','setup','notices') {
     cargo test --manifest-path "crates/$module/Cargo.toml" --locked
     if ($LASTEXITCODE) { throw "测试未通过 $module" }
 }

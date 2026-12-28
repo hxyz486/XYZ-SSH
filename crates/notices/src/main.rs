@@ -1,4 +1,4 @@
-//! Rebuild the Windows dependency inventory from both locked Cargo graphs.
+//! Rebuild the Windows dependency inventory from the locked Cargo graphs.
 //! Only local Cargo registry inputs are read. The report never contains local paths.
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
@@ -79,6 +79,7 @@ fn inventory(root: &Path) -> Result<BTreeMap<String, Crate>> {
     for (file, label) in [
         ("Cargo.toml", "Client"),
         ("crates/setup/Cargo.toml", "Setup"),
+        ("crates/cli/Cargo.toml", "CLI"),
     ] {
         let metadata = metadata(&root.join(file))?;
         for pkg in metadata.packages {
@@ -247,7 +248,7 @@ fn render(packages: &BTreeMap<String, Crate>) -> Result<String> {
     };
     let mut out = String::from("XYZ-SSH (Rust)  |  Third-party notices / 第三方许可与声明\n");
     writeln!(out, "\nTarget: {TARGET}")?;
-    for product in ["Client", "Setup"] {
+    for product in ["Client", "Setup", "CLI"] {
         writeln!(
             out,
             "{product}: {} crates",
@@ -259,10 +260,10 @@ fn render(packages: &BTreeMap<String, Crate>) -> Result<String> {
     }
     writeln!(out, "Total: {} distinct crate versions\n", packages.len())?;
     out.push_str(
-        "本清单依据客户端与安装程序各自锁定的 Windows 依赖生成，包括构建依赖。\n\
+        "本清单依据桌面客户端、命令行工具与安装程序各自锁定的 Windows 依赖生成，包括构建依赖。\n\
         组件的授权范围以各自许可证为准。相同文本只列一次，按方括号内的编号查阅。\n\
         上游包未附单独许可文件时，清单注明补充文本的来源。\n\n\
-        Generated from the two locked Windows dependency graphs, including build dependencies.\n\
+        Generated from the three locked Windows dependency graphs, including build dependencies.\n\
         License expressions are reproduced as declared in Cargo metadata. Each component retains\n\
         its own terms. Identical texts are printed once and referenced by number. Extra sources\n\
         or standard license texts are labeled when absent from the published crate.\n\n",
